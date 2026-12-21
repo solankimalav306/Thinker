@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from db.metadata import load_metadata
 from services.jobs import Cancelled
-from utils.artifacts import build_reply, extract_json
+from utils.artifacts import extract_json
 from utils.chunking import split_by_page
 
 MIN_PART_WORDS = 3500
@@ -367,7 +367,7 @@ def as_markdown(title, sections):
 
 
 # ---------------------------------------------------------------- the whole job
-def run(documents, request, want, call, job, as_artifact=True, title=""):
+def run(documents, request, want, call, job, as_artifact=False, title=""):
     """documents: [{"title", "pdfId", "chunks"}]. Returns {"text", "sources", "stats"}."""
     job.update(label="Planning", done=0, total=0)
     parts, total_words, planned = plan_parts(documents)
@@ -415,9 +415,7 @@ def run(documents, request, want, call, job, as_artifact=True, title=""):
     docs = sorted({p["doc"] for p in parts})
     title = (title or f"Notes and answers: {' and '.join(docs)}")[:80]
     intro = f"Here is the whole of {' and '.join(docs)}, read part by part: {stats['notes']} key points and {stats['questions']} questions with answers, about {stats['coverage']}% of the text."
-    if as_artifact:
-        text = build_reply(intro, title, "document", {"sections": sections})
-    else:
-        text = f"{intro}\n\n{as_markdown(title, sections)}"
+    # always plain markdown: the chat shows it as it is (there is no "document" artifact any more)
+    text = f"{intro}\n\n{as_markdown(title, sections)}"
     job.update(label="Done", done=job.total)
     return {"text": text, "sources": sources, "stats": stats}

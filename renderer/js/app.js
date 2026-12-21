@@ -1036,6 +1036,7 @@ async function boot() {
     console.error("Failed to initialize MindMapController:", e);
   }
 
+  const highlightBatch = { chain: Promise.resolve(), pending: 0, jumped: false, found: 0 };
   const chat = new ChatController({
     chatHistory: elements.chatHistory,
     chatInput: elements.chatInput,
@@ -1066,7 +1067,18 @@ async function boot() {
     onTokenUsage: () => refreshTokenDashboard(elements, elements.tokenUsageProfileFilter?.value || "all"),
     onAgentAction: (action) => {
       if (action.type === 'highlight') {
-        pdf.findAndHighlight(action);
+        // one answer can carry several highlights: do them in order, and only the first moves the page
+        if (highlightBatch.pending === 0) { highlightBatch.jumped = false; highlightBatch.found = 0; }
+        highlightBatch.pending += 1;
+        highlightBatch.chain = highlightBatch.chain.then(async () => {
+          const pages = await pdf.findAndHighlight(action, { jump: !highlightBatch.jumped });
+          if (pages.length) { highlightBatch.jumped = true; highlightBatch.found += 1; }
+        }).catch((error) => {
+          console.error("highlight failed:", error);
+        }).then(() => {
+          highlightBatch.pending -= 1;
+          if (highlightBatch.pending === 0 && highlightBatch.found === 0) setStatus("I could not find that text in the PDF to highlight it.");
+        });
       } else if (action.type === 'note') {
         notes.addNote(action.content);
         sidebarPanel = "notes";

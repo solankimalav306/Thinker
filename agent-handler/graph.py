@@ -15,6 +15,7 @@ from utils.artifacts import decide as decide_artifact, finalize as finalize_arti
 from utils.intents import constrain_intent, classify_intent
 from utils.sources import sources_from_hits
 from utils.wholedoc import wants_whole_document, wants as wants_of
+from utils.highlights import resolve_spans, describe as describe_highlights
 from services import jobs, deepread
 from services.dictionary import dictionary_service
 from duckduckgo_search import DDGS
@@ -847,7 +848,6 @@ def deep_node(state: AgentState):
     snapshot = dict(state)
     docs = [d for d in (state.get("docs") or []) if isinstance(d, dict) and d.get("pdfId")] or [{"pdfId": state.get("pdf_id", ""), "title": state.get("doc_title") or "Document"}]
     want = wants_of(state.get("user_query", ""))
-    as_artifact = bool(state.get("artifacts"))
     profile_id = str(state.get("profile_id") or "default")
 
     def work(job):
@@ -860,7 +860,7 @@ def deep_node(state: AgentState):
             return reply_text(invoke_llm_tracked(llm, snapshot, prompt, node=node, messages=[HumanMessage(content=[{"type": "text", "text": prompt}])]))
 
         documents = [{"title": d.get("title") or "Document", "pdfId": d["pdfId"], "chunks": deepread.passages_of(state.get("storage_path", ""), d["pdfId"])} for d in docs]
-        out = deepread.run(documents, state.get("user_query", ""), want, call, job, as_artifact=as_artifact)
+        out = deepread.run(documents, state.get("user_query", ""), want, call, job)
         final = {"intent": "deep", "response_text": out["text"], "rag_hits": out["sources"], "cache_summary": ""}
         # the chat's memory keeps a short note, not the whole document
         try:
@@ -896,6 +896,7 @@ def highlight_node(state: AgentState):
     - "text" must be exact, concise, and not paraphrased.
     - "page" must be the PAGE value of the snippet the phrase came from.
     - Avoid duplicates.
+    - If none of the snippets contain what the user asks to highlight, return [] (an empty list). Never pick unrelated text.
     - Do not include markdown or explanation.
     
     Query: {state['user_query']}
@@ -903,41 +904,25 @@ def highlight_node(state: AgentState):
     """
     
     response = invoke_llm_tracked(llm, state, prompt, node="highlight")
+    spans = []
     try:
         content = reply_text(response).strip()
         if "```json" in content:
             content = content.split("```json")[1].split("```")[0].strip()
         parsed = json.loads(content)
-        highlights = []
         if isinstance(parsed, list):
             for item in parsed:
-                if isinstance(item, dict):
-                    text = str(item.get("text", "")).strip()
-                    page = item.get("page")
-                    if text:
-                        highlights.append({"type": "highlight", "text": text, "page": page})
-                elif isinstance(item, str):
-                    text = item.strip()
-                    if text:
-                        highlights.append({"type": "highlight", "text": text})
+                if isinstance(item, dict) and str(item.get("text", "")).strip():
+                    spans.append({"text": str(item.get("text", "")).strip(), "page": item.get("page")})
+                elif isinstance(item, str) and item.strip():
+                    spans.append({"text": item.strip(), "page": None})
     except Exception:
-        highlights = []
+        spans = []
 
-    if not highlights:
-        fallback = []
-        for hit in rag_hits[:3]:
-            txt = re.sub(r"\s+", " ", str(hit.get("text", ""))).strip()
-            if not txt:
-                continue
-            fallback.append({
-                "type": "highlight",
-                "text": txt[:90],
-                "page": hit.get("page")
-            })
-        highlights = fallback
-        
+    # only text that is really in the document can be drawn: check each span, snap a paraphrase to its real sentence
+    highlights = resolve_spans(spans, rag_hits[:8])
     return {
-        "response_text": f"I've highlighted {len(highlights)} key passages with page-level precision.",
+        "response_text": describe_highlights(highlights),
         "actions": highlights
     }
 
