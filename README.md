@@ -52,6 +52,7 @@ A Thinkspace is the reader with several PDFs. Open one and you get a strip of it
 
 - Project tabs, so several papers are open at once, each with chat, code and a live PDF preview side by side.
 - Code view and a normal writing view.
+- **Ask AI works in steps**, like a person at the keyboard: it reads and searches your project, edits a scratch copy, compiles it, reads what the compiler said and keeps going until it works or it is stuck (at most 12 steps and 8 compiles). You see each step as it happens, Stop works at any moment, and nothing touches your files until you press Apply.
 - **Markdown to LaTeX** and **Draw an equation** (your AI reads your handwriting and returns LaTeX) in the Insert menu.
 - Import a project from a `.zip`, or from Overleaf (you sign in in an Overleaf window; the app never sees your password).
 - Nine colour themes (Thinker, VS Code, One Dark, Dracula, Monokai, Solarized) and an accent colour.

@@ -8,8 +8,10 @@ Built and verified in the running app against the real compiler and the real mod
 - **Visual editor** (the "normal" editor): edits the same file as the code view. Headings, paragraphs
   (bold, italic, code, maths, citation chips), lists and equations are editable; tables, figures and
   anything unusual stay as source blocks. Whatever you do not touch is written back byte for byte.
-- **Agent**: writes, compiles a copy to check, repairs itself up to three times, then shows a diff to
-  Apply (one undo step) or Reject. Lesson learned: LaTeX inside JSON corrupts (`` is a backspace), so the
+- **Agent**: works in steps like a person at the keyboard: it reads and searches the project, edits, compiles a
+  copy, reads what the compiler said and carries on (up to 12 steps and 8 compiles; it stops early if the same
+  errors keep coming back), then shows a diff to Apply (one undo step) or Reject. Nothing touches your files
+  before Apply. Lesson learned: LaTeX inside JSON corrupts (`` is a backspace), so the
   agent uses a plain marker format.
 **Installer verified (3.0.0):** on a clean profile the installed app finds its bundled compiler, offers the
 one-time setup, completes it (about 3 minutes, 41 MB of packages), compiles (11.7 s the first time, about 1 s

@@ -1108,6 +1108,67 @@
   font-style: italic;
 }
 
+/* the agent's steps, one line each: shown while it works, folded away when it is done */
+.ta-msg.ta-activity {
+  align-self: stretch;
+  max-width: 100%;
+  min-width: 0;
+  font-style: normal;
+  white-space: normal;
+  border: 1px solid var(--border);
+  background: transparent;
+}
+
+.ta-activity-head {
+  cursor: pointer;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+  list-style-position: inside;
+}
+
+.ta-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ta-act {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: var(--text-xs);
+}
+
+.ta-act i {
+  flex: none;
+  width: 14px;
+  color: var(--text-3);
+  text-align: center;
+}
+
+.ta-act span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ta-act.say span {
+  color: var(--text);
+  font-style: italic;
+}
+
+.ta-act.good i {
+  color: var(--success, #16a34a);
+}
+
+.ta-act.bad i {
+  color: var(--danger, #dc2626);
+}
+
 .ta-chips {
   display: flex;
   flex-wrap: wrap;

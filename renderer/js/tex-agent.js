@@ -1,12 +1,12 @@
-// The ThinkerTex agent panel: ask for LaTeX, it writes it, compiles it on a scratch copy to check,
-// repairs its own mistakes (up to three tries), and shows what it wants to change as a diff to Apply or Reject.
+// The ThinkerTex agent panel: ask for LaTeX and it works in steps, like a person at the keyboard. It reads and searches
+// the project, edits, compiles a scratch copy, reads what the compiler said and carries on until it works or it is
+// honestly stuck. The steps show live; what it wants to change comes as a diff to Apply or Reject.
 // Nothing touches your files until you press Apply.
 import { trackAiUsage, createUsageLine } from "./ai-usage.js";
 import { getApiProfiles, getActiveApiProfileId } from "./state.js";
 import { friendlyAgentError } from "./chat-groups.js";
-import {
-  SYSTEM_PROMPT, MAX_ATTEMPTS, QUICK_ACTIONS, buildPrompt, parseAgentReply, resolveChanges, minimalEdit, lineDiff, diffStats
-} from "./tex-agent-core.js";
+import { QUICK_ACTIONS, minimalEdit, lineDiff, diffStats } from "./tex-agent-core.js";
+import { AGENT_SYSTEM_PROMPT, MAX_STEPS, runAgentLoop } from "./tex-agent-loop.js";
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -29,6 +29,7 @@ export function createTexAgent(root, deps) {
   const history = [];
   let busy = false;
   let cancelled = false;
+  let stopNow = null; // resolves the moment Stop is pressed, so waiting on the model ends at once
   let useSources = false;
   let connect = null; // the "connect a model" prompt in the welcome box
 
@@ -110,7 +111,7 @@ export function createTexAgent(root, deps) {
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    if (busy) { cancelled = true; return; }
+    if (busy) { cancelled = true; if (stopNow) stopNow(); return; }
     const request = input.value.trim();
     if (!request) return;
     input.value = "";
@@ -126,7 +127,7 @@ export function createTexAgent(root, deps) {
     if (!p) throw new Error("Connect an AI model first. Open Settings and add a Gemini key, or point Thinker at a local model.");
     const result = await window.electronAPI.askLLM({
       profile: p, model: p.model, apiKey: p.key || "", parts: [{ text: prompt }],
-      system: SYSTEM_PROMPT, maxTokens: 8000, timeoutMs: 150000
+      system: AGENT_SYSTEM_PROMPT, maxTokens: 8000, timeoutMs: 150000
     });
     if (!result?.ok) throw new Error(friendlyAgentError(result?.error));
     trackAiUsage({ source: "ThinkerTex", profile: p, usage: result.usage });
@@ -166,87 +167,73 @@ export function createTexAgent(root, deps) {
     return keys;
   }
 
+  // One line per thing the agent does, shown while it works and kept (folded) afterwards.
+  function createActivity() {
+    const box = el("details", "ta-msg status ta-activity");
+    box.open = true;
+    const summary = el("summary", "ta-activity-head", "Starting…");
+    const list = el("ul", "ta-activity-list");
+    box.append(summary, list);
+    messages.append(box);
+    messages.scrollTop = messages.scrollHeight;
+    let steps = 0;
+    return {
+      node: box,
+      handle(event) {
+        if (event.kind === "step") { steps = event.n; summary.textContent = `${event.text}  (step ${event.n} of ${MAX_STEPS})`; return; }
+        if (event.kind === "working") { summary.textContent = event.text; return; }
+        const item = el("li", `ta-act ${event.kind}${event.ok === false ? " bad" : event.ok === true ? " good" : ""}`);
+        const icon = { say: "fa-comment", read: "fa-file-lines", search: "fa-magnifying-glass", edit: "fa-pen", compile: "fa-hammer" }[event.kind] || "fa-circle";
+        item.append(el("i", `fa-solid ${icon}`), el("span", "", event.text));
+        list.append(item);
+        messages.scrollTop = messages.scrollHeight;
+      },
+      finish(label) {
+        summary.textContent = label || (steps > 1 ? `Worked through ${steps} steps` : "Worked on it");
+        box.open = false;
+        if (!list.children.length) box.remove();
+      },
+      remove() { box.remove(); }
+    };
+  }
+
   async function run(request, mode) {
     if (busy) return;
     const ctx = getContext();
     refreshHeader();
     if (!messages.querySelector(".ta-msg")) messages.textContent = "";
     addMessage("user", mode === "fix" ? "Fix the compile errors." : request);
-    const status = addMessage("status", "Thinking…");
+    const activity = createActivity();
     setBusy(true);
     cancelled = false;
+    const stopped = new Promise((resolve) => { stopNow = resolve; });
 
     try {
-      const originals = {};
-      const original = async (path) => {
-        if (!(path in originals)) originals[path] = ctx.files.some((f) => f.path === path) ? await ctx.readFile(path) : null;
-        return originals[path];
-      };
-      await original(ctx.path);
-      const candidate = {}; // full new text of each file the agent has changed so far
-      const read = async (path) => (path in candidate ? candidate[path] : original(path));
       const sources = await gatherSources(request, ctx);
       const keys = await bibKeys(ctx);
-      let problems = ctx.problems;
-      let lastMessage = "";
-      let verified = null; // null = not checked, true = compiles, false = still failing
-      let note = "";
-      let applyError = ""; // why the last reply could not be applied, if it could not
+      const result = await runAgentLoop({
+        request, mode, ctx, bibKeys: keys, sources, history: history.slice(-6),
+        ask, readFile: ctx.readFile, tryChange,
+        onEvent: (event) => activity.handle(event),
+        isCancelled: () => cancelled, cancelled: stopped
+      });
 
-      for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
-        if (cancelled) throw new Error("Stopped.");
-        status.textContent = attempt === 0 ? "Writing…" : `Fixing what did not compile (try ${attempt + 1} of ${MAX_ATTEMPTS})…`;
-        const currentText = await read(ctx.path);
-        const prompt = buildPrompt({
-          request, project: ctx.project, files: ctx.files, current: { path: ctx.path, text: currentText, focusLine: ctx.selection ? 1 : 1 },
-          selection: ctx.selection, problems, log: ctx.log, bibKeys: keys, sources, history: history.slice(-6),
-          attempt, previous: attempt > 0, mode: attempt === 0 ? mode : "write", note
-        });
-        const reply = parseAgentReply(await ask(prompt));
-        if (cancelled) throw new Error("Stopped.");
-        lastMessage = reply.message || lastMessage;
-        if (!reply.changes.length) {
-          if (attempt === 0) { finishWithoutChanges(status, reply.message); remember(request, reply.message); return; }
-          break;
-        }
-
-        let resolved;
-        try {
-          resolved = await resolveChanges(reply.changes, read);
-        } catch (error) {
-          applyError = error.message;
-          note = `Your last reply could not be applied: ${error.message} Copy the text to replace exactly from the file shown.`;
-          continue;
-        }
-        Object.assign(candidate, resolved);
-        note = "";
-        applyError = "";
-
-        status.textContent = "Compiling to check it…";
-        const result = await tryChange({ ...candidate });
-        if (result.notReady) { verified = null; break; }
-        if (result.ok) { verified = true; break; }
-        verified = false;
-        problems = result.problems;
-      }
-
-      const paths = Object.keys(candidate);
+      const paths = Object.keys(result.candidate);
       if (!paths.length) {
-        status.remove();
-        // never repeat the model's claim that it made a change when nothing was applied
-        addMessage("agent error", applyError
-          ? `I could not make a change that applies cleanly (${applyError}) Try rephrasing, or select the exact text you want changed.`
-          : "I could not make a change. Try rephrasing, or select the exact text you want changed.");
-        remember(request, "(no change was applied)");
+        activity.finish();
+        addMessage("agent", result.message || "I did not find anything to change.");
+        remember(request, result.message || "(no change)");
         return;
       }
-      status.remove();
-      await showProposal({ message: lastMessage, candidate, original, verified, problems, ctx });
-      remember(request, lastMessage);
+      activity.finish();
+      const original = async (path) => result.originals[path] ?? null;
+      await showProposal({ message: result.message, candidate: result.candidate, original, verified: result.verified, problems: result.problems, ctx, result });
+      remember(request, result.message);
     } catch (error) {
-      status.remove();
+      activity.remove();
       addMessage("agent error", error.message);
     } finally {
+      stopNow = null;
       setBusy(false);
     }
   }
@@ -256,12 +243,22 @@ export function createTexAgent(root, deps) {
     while (history.length > 12) history.shift();
   }
 
-  function finishWithoutChanges(status, message) {
-    status.remove();
-    addMessage("agent", message || "I did not find anything to change.");
+  // What to tell the user about the state of the change, in plain words.
+  function verdictText({ verified, problems, result }) {
+    const errors = problems.filter((p) => p.severity === "error");
+    const first = errors[0] ? `: ${errors[0].message}` : "";
+    const worked = result.compiles > 1 ? ` after ${result.compiles} compiles` : "";
+    if (verified === true) return `✓ I compiled this on a copy${worked} and it works.`;
+    if (verified === false) {
+      const why = result.stopReason === "stalled" ? " I stopped because the same error kept coming back."
+        : result.stopReason === "steps" ? ` I used all ${MAX_STEPS} steps.` : "";
+      return `✗ It still has ${errors.length || 1} error(s)${first}.${why} You can apply it and fix the rest by hand, or ask me again.`;
+    }
+    if (result.stopReason === "error") return `I was cut off (${result.error}) before I could check it. This is what I had so far; review it before applying.`;
+    return "I could not compile it to check (ThinkerTex is not set up yet). Review the changes before applying.";
   }
 
-  async function showProposal({ message, candidate, original, verified, problems, ctx }) {
+  async function showProposal({ message, candidate, original, verified, problems, ctx, result }) {
     const card = el("div", "ta-proposal");
     if (message) card.append(el("p", "ta-note", message));
 
@@ -288,9 +285,7 @@ export function createTexAgent(root, deps) {
     }
 
     const state = el("div", "ta-verdict " + (verified === true ? "ok" : verified === false ? "bad" : "unknown"));
-    if (verified === true) state.textContent = "✓ I compiled this on a copy and it works.";
-    else if (verified === false) state.textContent = `✗ It still has ${problems.filter((p) => p.severity === "error").length} error(s) after ${MAX_ATTEMPTS} tries: ${problems.find((p) => p.severity === "error")?.message || "see the log"}. You can apply it and fix the rest by hand, or ask me again.`;
-    else state.textContent = "I could not compile it to check (ThinkerTex is not set up yet). Review the changes before applying.";
+    state.textContent = verdictText({ verified, problems, result });
     card.append(state);
 
     const actions = el("div", "ta-actions");
