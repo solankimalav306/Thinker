@@ -94,6 +94,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('agent:progress', handler);
     return () => ipcRenderer.removeListener('agent:progress', handler);
   },
+  isBackendReady: () => ipcRenderer.invoke('backend:isReady'),
+  onBackendState: (callback) => {
+    const handler = (_event, state) => callback(state);
+    ipcRenderer.on('backend:state', handler);
+    return () => ipcRenderer.removeListener('backend:state', handler);
+  },
   onAgentChunk: (callback) => {
     const handler = (_event, chunk) => callback(chunk);
     ipcRenderer.on('agent:chunk', handler);

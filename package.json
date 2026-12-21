@@ -66,8 +66,8 @@
     ],
     "extraResources": [
       {
-        "from": "backend.exe",
-        "to": "backend.exe",
+        "from": "backend-bundle",
+        "to": "backend",
         "filter": [
           "**/*"
         ]

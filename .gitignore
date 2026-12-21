@@ -24,8 +24,9 @@ build/*
 !build/icon.ico
 dist/
 backend.exe
-backend.spec
+backend-bundle/
 *.spec
+!backend.spec
 # Python bytecode
 __pycache__/
 *.pyc

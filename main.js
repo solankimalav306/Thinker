@@ -56,6 +56,7 @@ function pickFreePort() {
 // The renderer is not trusted to choose where the backend reads or writes: the storage
 // directory is fixed here and document ids must be content hashes.
 async function backendPost(route, data, signal, extra = {}) {
+  if (!backendIsUp) await backendUp;   // the AI is still starting: wait for it rather than fail
   if (hasUnresolvedSecret(data)) throw new Error(KEY_UNLOCK_ERROR);
   const body = { ...data };
   if ('pdfId' in body && !PDF_ID_PATTERN.test(String(body.pdfId))) {
@@ -81,8 +82,11 @@ function startBackend() {
     THINKER_TOKEN: BACKEND_TOKEN,
     THINKER_STORAGE_ROOT: app.getPath('userData')
   };
-  // Production: search multiple locations for backend.exe
+  // Production: the backend is a folder (backend.exe and its files) next to the app. The old single backend.exe
+  // is still found if one is lying around.
   const possiblePaths = [
+    path.join(process.resourcesPath, 'backend', 'backend.exe'),
+    path.join(app.getAppPath(), 'backend-bundle', 'backend.exe'),
     path.join(path.dirname(app.getPath('exe')), 'backend.exe'),
     path.join(process.resourcesPath, 'backend.exe'),
     path.join(app.getAppPath(), '..', 'backend.exe')
@@ -115,6 +119,11 @@ function startBackend() {
   backendProcess.on('exit', code => console.log('[backend] exited with code', code));
 }
 
+// The window opens at once and the backend starts behind it. Anything that needs the backend waits for this.
+let backendIsUp = false;
+let markBackendUp;
+const backendUp = new Promise((resolve) => { markBackendUp = resolve; });
+
 // ── Poll /health until the backend responds ──────────────────────────────────
 async function waitForBackend(timeoutMs = 60_000) {
   const deadline = Date.now() + timeoutMs;
@@ -126,30 +135,6 @@ async function waitForBackend(timeoutMs = 60_000) {
     await new Promise(r => setTimeout(r, 1000));
   }
   return false; // timed out
-}
-
-// ── Splash window ────────────────────────────────────────────────────────────
-let splashWindow = null;
-function createSplash() {
-  const theme = getItemDirect('smartpdf.theme') || 'dark';
-  const palette = getItemDirect('smartpdf.themePalette') || 'aurora';
-  const customAccent = getItemDirect('custom-accent-color') || '';
-
-  splashWindow = new BrowserWindow({
-    width: 480,
-    height: 320,
-    frame: false,
-    transparent: true,
-    resizable: false,
-    center: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    webPreferences: { nodeIntegration: false, sandbox: true, contextIsolation: true }
-  });
-  
-  splashWindow.loadFile('renderer/splash.html', {
-    query: { theme, palette, customAccent }
-  });
 }
 
 function toLocalPath(filePath) {
@@ -1059,6 +1044,9 @@ function registerIpcHandlers() {
     }
   });
 
+  // the chat asks whether the AI has finished starting, to show "AI starting..." until it has
+  ipcMain.handle('backend:isReady', () => backendIsUp);
+
   ipcMain.handle('agent:cancel', (_event, requestId) => {
     inflightAgentCalls.get(String(requestId))?.abort();
     axios.post(`${BACKEND_URL}/agent/cancel`, { requestId: String(requestId) }, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 5000 }).catch(() => {});
@@ -1231,34 +1219,21 @@ if (!gotTheLock) {
     // Register all IPC handlers once
     registerIpcHandlers();
 
-    // 1. Show splash immediately
-    createSplash();
+    // 1. Open the window now. Reading PDFs never needs the backend.
+    createMainWindow(startupPdfPath);
 
-    // 2. Start backend (exe or venv fallback) on a random local port
+    // 2. Start the backend (exe or venv fallback) on a random local port, and let the window know when it answers.
     BACKEND_PORT = await pickFreePort();
     BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
     startBackend();
-
-    // 3. Wait until /health returns ok (up to 60 s)
-    const ready = await waitForBackend(60_000);
-    if (!ready) {
-      console.warn('[startup] Backend did not become healthy within 60 s – opening anyway.');
-    } else {
-      // Signal the splash to animate to 100%
-      if (splashWindow && !splashWindow.isDestroyed()) {
-        await splashWindow.webContents.executeJavaScript('window.onBackendReady && window.onBackendReady()').catch(() => {});
-        await new Promise(r => setTimeout(r, 500)); // brief pause so the user sees "Ready"
+    waitForBackend(60_000).then((ready) => {
+      if (!ready) console.warn('[startup] Backend did not become healthy within 60 s.');
+      backendIsUp = ready;
+      markBackendUp(ready);
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('backend:state', { ready });
       }
-    }
-
-    // 4. Open the main window
-    createMainWindow(startupPdfPath);
-
-    // 5. Close splash
-    if (splashWindow && !splashWindow.isDestroyed()) {
-      splashWindow.close();
-      splashWindow = null;
-    }
+    });
   });
 }
 

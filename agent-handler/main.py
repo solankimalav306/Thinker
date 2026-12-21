@@ -11,9 +11,33 @@ from services.retrieval import retrieval_service
 from services.dictionary import dictionary_service
 from services import jobs
 from services.jobs import Cancelled
-from graph import invoke_agent, summarize_knowledge_cache
+
+
+# The AI pipeline (LangChain, LangGraph, Gemini) takes over a second to load. The server answers /health without it and
+# loads it on a second thread, so the app can open at once; a request that arrives first simply waits for it.
+def invoke_agent(data, on_chunk=None):
+    from graph import invoke_agent as run
+    return run(data, on_chunk=on_chunk)
+
+
+def summarize_knowledge_cache(data):
+    from graph import summarize_knowledge_cache as run
+    return run(data)
+
+
+def _warm_up():
+    try:
+        import graph  # noqa: F401
+    except Exception as e:
+        print(f"Could not pre-load the AI pipeline: {e}", flush=True)
+
 
 app = FastAPI()
+
+
+@app.on_event("startup")
+def _start_warm_up():
+    threading.Thread(target=_warm_up, daemon=True).start()
 
 # The Electron main process generates a per-launch token and passes it in the environment.
 # Without it (e.g. a stray local process hitting the port) every request is refused.

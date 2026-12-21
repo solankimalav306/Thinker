@@ -56,6 +56,7 @@ export class ChatController {
     this.conversations = [];
     this.bindConversationControls();
     this.getChatConfig = options.getChatConfig;
+    this.watchAiStart();
     this.onAgentAction = options.onAgentAction;
     this.onGlossaryTermFound = options.onGlossaryTermFound;
     this.onTokenUsage = options.onTokenUsage;
@@ -79,6 +80,21 @@ export class ChatController {
 
   convoKey(pdfPath = this.activePdfPath, conversationId = this.conversationId) {
     return `${pdfPath || ""}|${conversationId || ""}`;
+  }
+
+  // The window opens before the AI backend has finished starting. Until it has, the chat box says so; a question sent
+  // meanwhile waits for it instead of failing.
+  watchAiStart() {
+    const api = window.electronAPI;
+    if (!api?.isBackendReady || !this.chatInput) return;
+    const normal = this.chatInput.placeholder;
+    const done = () => { this.chatInput.placeholder = normal; stop?.(); };
+    let stop = null;
+    api.isBackendReady().then((ready) => {
+      if (ready) return;
+      this.chatInput.placeholder = "AI starting\u2026 you can read and type meanwhile";
+      stop = api.onBackendState(() => done());
+    }).catch(() => {});
   }
 
   // the request being answered in the chat that is open, if any
