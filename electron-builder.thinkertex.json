@@ -68,7 +68,10 @@
     "tex-zip.js",
     "tex-overleaf.js",
     "renderer/js/tt-prefs.js",
-    "renderer/js/tt-themes.js"
+    "renderer/js/tt-themes.js",
+    "renderer/js/tex-markdown.js",
+    "renderer/js/tex-equation.js",
+    "renderer/js/tex-tools.js"
   ],
   "extraResources": [
     {

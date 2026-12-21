@@ -549,3 +549,210 @@ body {
   background: transparent;
   cursor: pointer;
 }
+
+/* ---------- Insert menu, Markdown and equation tools ---------- */
+.tex-edit-head {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+}
+
+.tex-edit-head .tex-file-tabs {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+
+.tt-menu {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 0 var(--space-2);
+}
+
+.tt-menu-btn {
+  height: 28px;
+  padding: 0 var(--space-2);
+  font-size: var(--text-sm);
+}
+
+.tt-menu-caret {
+  font-size: 0.7em;
+  opacity: 0.7;
+}
+
+.tt-menu-list {
+  position: fixed;
+  z-index: 950;
+  display: flex;
+  flex-direction: column;
+  min-width: 260px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.tt-menu-list[hidden] {
+  display: none;
+}
+
+.tt-menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tt-menu-item:hover,
+.tt-menu-item:focus-visible {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.tt-menu-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.tt-menu-text small {
+  color: var(--text-2);
+}
+
+.tt-dialog.tt-tool {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.tt-tool-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tt-tool-input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: var(--sunken, var(--surface-2));
+  color: var(--text);
+  font: 13px/1.5 var(--font-mono, ui-monospace, Consolas, monospace);
+  resize: vertical;
+}
+
+.tt-tool-output {
+  max-height: 170px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-2);
+  font: 12.5px/1.5 var(--font-mono, ui-monospace, Consolas, monospace);
+  white-space: pre-wrap;
+}
+
+.tt-tool-modes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.tt-tool-modes .tt-choice,
+.tt-tool-modes .tt-check {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 500;
+}
+
+.tt-tool-modes .disabled {
+  opacity: 0.5;
+}
+
+.tt-eq-modes {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+
+.tt-tool-note {
+  min-height: 1.4em;
+  font-size: var(--text-sm);
+}
+
+.tt-link {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: transparent;
+  color: var(--accent-text, var(--text));
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tt-eq-paper {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+}
+
+.tt-eq-canvas {
+  display: block;
+  width: 100%;
+  height: 220px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.tt-eq-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #9a9a9a;
+  font-size: 1.1rem;
+  pointer-events: none;
+}
+
+.tt-eq-hint[hidden] {
+  display: none;
+}
+
+.tt-eq-tool.active {
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+  font-weight: 650;
+}
+
+.tt-eq-latex {
+  margin-top: var(--space-1);
+}
+
+.tt-eq-preview {
+  display: grid;
+  place-items: center;
+  min-height: 64px;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2, var(--surface));
+  font-size: 1.25rem;
+}
+
+.tt-eq-empty {
+  color: var(--text-3);
+  font-size: var(--text-sm);
+}

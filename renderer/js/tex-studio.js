@@ -2,6 +2,8 @@
 // The code editor is CodeMirror (bundled); the visual editor and the agent plug in from their own modules.
 import { PdfController } from "./pdf-controller.js";
 import { getPrefs, setPref } from "./tt-prefs.js";
+import { createInsertMenu, openMarkdownDialog, openEquationDialog } from "./tex-tools.js";
+import { placeInBody } from "./tex-markdown.js";
 
 const BS = String.fromCharCode(92);
 
@@ -441,7 +443,13 @@ export function createTexStudio(deps) {
     dom.visualMount = el("div", "tex-visual");
     dom.visualMount.hidden = true;
     dom.cursor = el("div", "tex-cursor", "");
-    edit.append(dom.tabs, dom.codeMount, dom.visualMount, dom.cursor);
+    const editHead = el("div", "tex-edit-head");
+    dom.insertMenu = createInsertMenu([
+      { label: "Markdown to LaTeX…", hint: "Paste or open Markdown, get LaTeX", icon: "fa-solid fa-file-lines", run: () => runTool(openMarkdownDialog) },
+      { label: "Draw an equation…", hint: "Draw it, get the LaTeX", icon: "fa-solid fa-pen-nib", run: () => runTool(openEquationDialog) }
+    ]);
+    editHead.append(dom.tabs, dom.insertMenu);
+    edit.append(editHead, dom.codeMount, dom.visualMount, dom.cursor);
 
     // Ask AI sits beside the code and the preview, so you watch the answer land in both.
     const ask = el("section", "tex-ask");
@@ -685,6 +693,26 @@ export function createTexStudio(deps) {
   function insertImage(path) {
     const snippet = `${BS}begin{figure}[h]\n${BS}centering\n${BS}includegraphics[width=0.8${BS}linewidth]{${path}}\n${BS}caption{Describe this figure.}\n${BS}end{figure}\n`;
     if (state.mode === "code" && code) { code.insertAtCursor(snippet); code.focus(); } else setStatus("Switch to Code to insert it at the cursor.");
+  }
+
+  // The Insert tools put text into the code editor, so they open on the Code view.
+  function runTool(open) {
+    if (state.mode !== "code") setMode("code");
+    if (!code) { setStatus("Open a file first."); return; }
+    open({
+      getSelection: () => code.getSelection(),
+      getValue: () => code.getValue(),
+      insert: (text) => {
+        const at = placeInBody(code.getValue(), code.getSelection());
+        // when it was moved into the body, keep it on a line of its own so it does not run into the next command
+        const insert = at.moved && !text.endsWith("\n") ? `${text}\n` : text;
+        code.view.dispatch({ changes: { from: at.from, to: at.to, insert }, selection: { anchor: at.from + insert.length } });
+        code.focus();
+      },
+      applyEdits: (edits) => { code.applyEdits(edits); code.focus(); },
+      replaceAll: (text) => { code.applyEdits([{ from: 0, to: code.getValue().length, insert: text }]); code.focus(); },
+      say: setStatus
+    });
   }
 
   // A small inline question bar (the app has no window.prompt).

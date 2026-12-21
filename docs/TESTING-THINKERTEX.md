@@ -37,3 +37,28 @@ Two ways, both on the Projects tab.
 ## Automated tests
 `node --test` runs the zip reader (path-escape, password, damaged-file and zip-bomb cases), the import handler,
 the Overleaf link parser and the preferences.
+
+## Insert tools: Markdown to LaTeX, and Draw an equation
+
+Open a project and use the **Insert** button above the editor, at the right of the file tabs.
+
+**Markdown to LaTeX** (local, no AI, nothing leaves the computer)
+1. Insert, then Markdown to LaTeX. Paste Markdown, or press Open a .md file. If you had text selected in the editor, it is
+   already in the box.
+2. The LaTeX it will insert shows below the box as you type. Try headings, **bold**, `code`, lists (nested and numbered),
+   a pipe table, a `$$ maths $$` block, a link and a block quote.
+3. Choose *Just the content, put at my cursor* or *A full document that replaces this file*. The first one adds any packages
+   it needs (booktabs for a table, graphicx for an image, and so on) to the top of the file. The second replaces the file;
+   Ctrl+Z brings the old one back.
+4. A cursor in the preamble (a new file's cursor is at the very top) is moved into the body, below the title and the
+   abstract, so the file still compiles.
+
+**Draw an equation**
+1. Insert, then Draw an equation. Draw with the mouse, a pen or a finger. Pen, Eraser, Undo and Clear are under the drawing.
+2. Read it sends only the cropped drawing to your AI model and puts the LaTeX in the box, with a live preview. It needs a
+   model that can see images (Gemini does). With no model connected the dialog says so and the box still works as a
+   LaTeX previewer, so you can type or fix the maths by hand.
+3. Choose how it goes in: inside a sentence, on its own line, or as a numbered equation, then Insert.
+
+What I could not check: a real model reading a real drawing. The automated checks use a stand-in model that returns a fixed
+answer, so they prove the picture is captured, sent and inserted correctly, not that a model reads handwriting well.
