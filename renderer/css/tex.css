@@ -489,6 +489,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;   /* never grow past the pane because of a wide line inside it */
 }
 
 .tex-preview[hidden],
@@ -644,21 +645,8 @@
   white-space: pre-wrap;
 }
 
-.tex-ask {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
-}
-
-.tex-ask input {
-  flex: 1;
-  max-width: 420px;
-  min-height: 30px;
-}
-
+/* (the old one-line "ask bar" rules were removed: they centred the Ask AI side panel's content, so a wide change made
+   the whole panel grow and slide off the left edge. The panel itself is styled in thinkertex-app.css.) */
 .tex-ask .btn {
   min-height: 30px;
 }
@@ -1065,6 +1053,7 @@
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
+  min-width: 0;
   padding: var(--space-3);
   overflow-y: auto;
 }
@@ -1178,6 +1167,7 @@
 }
 
 .ta-file {
+  min-width: 0;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
