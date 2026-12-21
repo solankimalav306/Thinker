@@ -43,3 +43,4 @@ evals/last-space-run.log
 
 # second app (ThinkerTex) build output
 dist-thinkertex*/
+!build/thinkertex.ico

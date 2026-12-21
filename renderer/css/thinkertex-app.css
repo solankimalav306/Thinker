@@ -65,18 +65,18 @@ body {
   gap: var(--space-2);
 }
 
-/* The ThinkerTex mark: the Thinker T with the lowered E of TeX, so the two apps are easy to tell apart. */
+/* The ThinkerTex mark: the Thinker T with an atom beside it, so the two apps are easy to tell apart. */
 .tt-mark {
   display: inline-block;
   flex: none;
   width: var(--t-size, 24px);
-  aspect-ratio: 1105 / 520;
+  aspect-ratio: 770 / 520;
   background: currentColor;
   -webkit-mask: url("../assets/thinkertex-logo.png") center / contain no-repeat;
   mask: url("../assets/thinkertex-logo.png") center / contain no-repeat;
 }
 
 .custom-title-bar .tt-mark {
-  --t-size: 62px;
+  --t-size: 40px;
   color: var(--text);
 }
