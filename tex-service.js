@@ -7,6 +7,8 @@ const path = require('path');
 const { createCompiler } = require('./tex-compile');
 const projects = require('./tex-projects');
 const { listTemplates } = require('./tex-templates');
+const zipTools = require('./tex-zip');
+const overleaf = require('./tex-overleaf');
 
 const text = (v) => String(v ?? '');
 const SHADOW_SKIP = new Set(['.git', 'node_modules', '.thinker']);
@@ -116,6 +118,50 @@ function registerTexIpc({ ipcMain, dialog, shell, BrowserWindow, app, spaces, en
     const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'LaTeX', extensions: ['tex'] }] });
     if (canceled || !filePaths[0]) return null;
     return spaces().registerProject({ rootPath: path.dirname(filePaths[0]), name: path.basename(path.dirname(filePaths[0])), mainFile: path.basename(filePaths[0]) });
+  });
+
+  // ---- import a project from a .zip (an Overleaf "Download source" zip works) or straight from an Overleaf link
+  function uniqueProjectDir(name) {
+    const base = (String(name).replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '') || 'Imported project').slice(0, 60);
+    let dir = path.join(projectsRoot(), base);
+    let n = 2;
+    while (fs.existsSync(dir)) dir = path.join(projectsRoot(), `${base} (${n++})`);
+    return dir;
+  }
+
+  function importZipAsProject(zipPath, name) {
+    fs.mkdirSync(projectsRoot(), { recursive: true });
+    const dest = uniqueProjectDir(name);
+    try {
+      zipTools.extractZip(zipPath, dest);
+      const main = projects.detectMainFile(dest);
+      if (!main) throw new Error('That zip has no .tex file in it, so there is nothing to open.');
+      return spaces().registerProject({ rootPath: dest, name: path.basename(dest), managed: true, mainFile: main });
+    } catch (error) {
+      try { fs.rmSync(dest, { recursive: true, force: true }); } catch { /* nothing was kept */ }
+      throw error;
+    }
+  }
+
+  handle('tex:importZip', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Zip', extensions: ['zip'] }], title: 'Open a project .zip (for example one downloaded from Overleaf)' });
+    if (canceled || !filePaths[0]) return null;
+    return importZipAsProject(filePaths[0], path.basename(filePaths[0], path.extname(filePaths[0])));
+  });
+
+  handle('tex:importOverleaf', async (event, link) => {
+    const { session } = require('electron');
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const got = await overleaf.downloadFromOverleaf(text(link), { BrowserWindow, session, parent: win });
+    if (!got) return null;
+    try { return importZipAsProject(got.zipPath, got.filename); }
+    finally { try { fs.rmSync(path.dirname(got.zipPath), { recursive: true, force: true }); } catch { /* temp copy */ } }
+  });
+
+  handle('tex:overleafSignOut', async () => {
+    await overleaf.signOutOfOverleaf(require('electron').session);
+    return true;
   });
 
   handle('tex:open', (_e, id) => {

@@ -2,12 +2,15 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell, protocol, session } = 
 const artifactProtocol = require('./artifact-protocol');
 artifactProtocol.registerScheme(protocol);
 const path = require('path');
+const { backendCandidates, venvPython: venvPythonPath, fileUrlToPath } = require('./platform-paths');
+const { installAppMenu } = require('./app-menu');
+const { chromeOptions, recolorChrome } = require('./window-chrome');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const fsPromises = require('fs/promises');
 const crypto = require('crypto');
 const { PDFDocument, rgb } = require('pdf-lib');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const net = require('net');
 const axios = require('axios');
 
@@ -15,13 +18,6 @@ const { initStorage, migrateProfileSecrets, getItemSync, setItemSync, removeItem
 const { openDatabase } = require('./database');
 const { createStore } = require('./store');
 const { createWorkspaces } = require('./workspaces');
-const { createArtifacts } = require('./artifacts');
-const { createRemoteServer } = require('./remote-server');
-const { createCollab } = require('./collab-docs');
-const Y = require('yjs');
-const awarenessProtocol = require('y-protocols/awareness');
-const os = require('os');
-const { registerTexIpc } = require('./tex-service');
 const { importLegacyData } = require('./legacy-import');
 const { handleLLMGenerate } = require('./llm-handler');
 const { resolveSecrets, hasUnresolvedSecret, KEY_UNLOCK_ERROR } = require('./secrets');
@@ -33,8 +29,6 @@ let backendProcess = null;
 let store = null;
 let workspaces = null;
 const spaces = () => (workspaces ||= createWorkspaces(store));
-let artifactLib = null;
-const artifacts = () => (artifactLib ||= createArtifacts(store));
 
 // ── Backend address: random free port + per-launch token, chosen at startup ──
 let BACKEND_PORT = 0;
@@ -55,7 +49,8 @@ function pickFreePort() {
 
 // The renderer is not trusted to choose where the backend reads or writes: the storage
 // directory is fixed here and document ids must be content hashes.
-async function backendPost(route, data, signal) {
+async function backendPost(route, data, signal, extra = {}) {
+  if (!backendIsUp) await backendUp;   // the AI is still starting: wait for it rather than fail
   if (hasUnresolvedSecret(data)) throw new Error(KEY_UNLOCK_ERROR);
   const body = { ...data };
   if ('pdfId' in body && !PDF_ID_PATTERN.test(String(body.pdfId))) {
@@ -71,7 +66,7 @@ async function backendPost(route, data, signal) {
   }
   if ('storagePath' in body) body.storagePath = app.getPath('userData');
   // Slower than any normal answer, but finite: a stalled provider call must not hang the chat.
-  return axios.post(`${BACKEND_URL}${route}`, body, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 150000, signal });
+  return axios.post(`${BACKEND_URL}${route}`, body, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 150000, signal, ...extra });
 }
 
 // ── Spawn the Python/compiled backend ───────────────────────────────────────
@@ -81,12 +76,13 @@ function startBackend() {
     THINKER_TOKEN: BACKEND_TOKEN,
     THINKER_STORAGE_ROOT: app.getPath('userData')
   };
-  // Production: search multiple locations for backend.exe
-  const possiblePaths = [
-    path.join(path.dirname(app.getPath('exe')), 'backend.exe'),
-    path.join(process.resourcesPath, 'backend.exe'),
-    path.join(app.getAppPath(), '..', 'backend.exe')
-  ];
+  // Production: the backend is a folder (backend.exe and its files) next to the app. The old single backend.exe
+  // is still found if one is lying around.
+  const possiblePaths = backendCandidates(process.platform, {
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+    exeDir: path.dirname(app.getPath('exe'))
+  });
   let exePath = null;
   for (const p of possiblePaths) {
     if (fs.existsSync(p)) {
@@ -96,13 +92,15 @@ function startBackend() {
   }
 
   if (exePath) {
-    console.log('[backend] Launching backend.exe on port:', BACKEND_PORT, exePath);
+    console.log('[backend] Launching the packaged backend on port:', BACKEND_PORT, exePath);
+    // a copy that lost its "executable" flag on the way (a zip, a download) is fixed here; harmless where it does not apply
+    if (process.platform !== 'win32') { try { fs.chmodSync(exePath, 0o755); } catch { /* read-only: spawn will say so */ } }
     backendProcess = spawn(exePath, [String(BACKEND_PORT)], { detached: false, env: backendEnv });
   } else {
     // Dev fallback: use the venv uvicorn
-    console.log('[backend] backend.exe not found – falling back to venv uvicorn on port:', BACKEND_PORT);
-    const venvPython = path.join(__dirname, 'venv', 'Scripts', 'python.exe');
-    const pythonBin = fs.existsSync(venvPython) ? venvPython : 'python';
+    console.log('[backend] packaged backend not found – falling back to venv uvicorn on port:', BACKEND_PORT);
+    const venvPython = venvPythonPath(process.platform, __dirname);
+    const pythonBin = fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3');
     backendProcess = spawn(
       pythonBin,
       ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
@@ -114,6 +112,11 @@ function startBackend() {
   backendProcess.stderr.on('data', d => console.error('[backend]', d.toString().trim()));
   backendProcess.on('exit', code => console.log('[backend] exited with code', code));
 }
+
+// The window opens at once and the backend starts behind it. Anything that needs the backend waits for this.
+let backendIsUp = false;
+let markBackendUp;
+const backendUp = new Promise((resolve) => { markBackendUp = resolve; });
 
 // ── Poll /health until the backend responds ──────────────────────────────────
 async function waitForBackend(timeoutMs = 60_000) {
@@ -128,39 +131,8 @@ async function waitForBackend(timeoutMs = 60_000) {
   return false; // timed out
 }
 
-// ── Splash window ────────────────────────────────────────────────────────────
-let splashWindow = null;
-function createSplash() {
-  const theme = getItemDirect('smartpdf.theme') || 'dark';
-  const palette = getItemDirect('smartpdf.themePalette') || 'aurora';
-  const customAccent = getItemDirect('custom-accent-color') || '';
-
-  splashWindow = new BrowserWindow({
-    width: 480,
-    height: 320,
-    frame: false,
-    transparent: true,
-    resizable: false,
-    center: true,
-    alwaysOnTop: true,
-    skipTaskbar: true,
-    webPreferences: { nodeIntegration: false, sandbox: true, contextIsolation: true }
-  });
-  
-  splashWindow.loadFile('renderer/splash.html', {
-    query: { theme, palette, customAccent }
-  });
-}
-
 function toLocalPath(filePath) {
-  if (!filePath) return filePath;
-  if (filePath.startsWith('file:///')) {
-    return decodeURIComponent(filePath.replace('file:///', '').replace(/\//g, '\\'));
-  }
-  if (filePath.startsWith('file://')) {
-    return decodeURIComponent(filePath.replace('file://', ''));
-  }
-  return filePath;
+  return fileUrlToPath(filePath, process.platform);
 }
 
 function parseColor(input) {
@@ -336,8 +308,7 @@ function createMainWindow(filePath = null) {
     minHeight: 620,
     icon: path.join(__dirname, 'renderer/assets/brand/app-icon-256.png'),
     backgroundColor: TITLEBAR_THEMES[theme].color,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: TITLEBAR_THEMES[theme],
+    ...chromeOptions(TITLEBAR_THEMES[theme]),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -387,95 +358,16 @@ function registerIpcHandlers() {
     return canceled ? [] : filePaths;
   });
 
-  // Export an artifact as PDF, PNG, Word or PowerPoint. The page is only ever drawn in a hidden window that has no
-  // preload, a policy that refuses everything but styles and data images, and no way to leave the page.
-  const EXPORTS = {
-    pdf: { name: 'PDF document', ext: 'pdf' },
-    png: { name: 'PNG image', ext: 'png' },
-    docx: { name: 'Word document', ext: 'docx' },
-    pptx: { name: 'PowerPoint presentation', ext: 'pptx' }
-  };
-  const EXPORT_POLICY = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">`;
-
-  async function renderExportPage(html, width) {
-    const win = new BrowserWindow({
-      show: false, width, height: 800, useContentSize: true,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webSecurity: true, partition: `artifact-export-${Date.now()}` }
-    });
-    win.webContents.session.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith('data:') }));
-    win.webContents.on('will-navigate', (e) => e.preventDefault());
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const page = String(html).includes('<head>') ? String(html).replace('<head>', `<head>${EXPORT_POLICY}`) : `${EXPORT_POLICY}${html}`;
-    await win.loadURL(`data:text/html;charset=utf-8;base64,${Buffer.from(page).toString('base64')}`);
-    await win.webContents.insertCSS('::-webkit-scrollbar { display: none }');
-    return win;
-  }
-
-  async function capturePage(html, width = 900) {
-    const win = await renderExportPage(html, width);
+  // every PDF directly inside a folder the person picks (not its sub-folders)
+  ipcMain.handle('dialog:pickPdfFolder', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    if (canceled || !filePaths[0]) return [];
     try {
-      const height = await win.webContents.executeJavaScript('Math.ceil(document.documentElement.scrollHeight)');
-      win.setContentSize(width, Math.min(Math.max(height, 100), 8000));
-      await new Promise((r) => setTimeout(r, 150));
-      const image = await win.webContents.capturePage();
-      return image.toPNG();
-    } finally {
-      win.destroy();
-    }
-  }
-
-  ipcMain.handle('art:export', async (event, req) => {
-    try {
-      const format = String(req?.format || '');
-      const kind = EXPORTS[format];
-      if (!kind) return { ok: false, error: 'Unknown format' };
-      const html = String(req?.html || '');
-      if (!html.trim() || html.length > 2000000) return { ok: false, error: 'There is nothing to export.' };
-      const title = String(req?.title || 'artifact').slice(0, 120);
-
-      let data;
-      if (format === 'png') {
-        data = await capturePage(html);
-      } else if (format === 'pdf') {
-        const win = await renderExportPage(html, 900);
-        try {
-          data = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4', landscape: req?.kindOfArtifact === 'slides' });
-        } finally {
-          win.destroy();
-        }
-      } else {
-        const builders = require('./artifact-export');
-        const image = req?.withImage ? (await capturePage(html)).toString('base64') : '';
-        if (format === 'docx') {
-          const blocks = Array.isArray(req?.blocks) ? req.blocks.slice() : [];
-          if (image) blocks.push({ t: 'img', data: image });
-          data = await builders.buildDocx({ title, blocks });
-        } else {
-          const slides = Array.isArray(req?.slides) ? req.slides.map((x) => ({ ...x })) : [];
-          if (image && slides.length <= 1) {
-            if (!slides.length) slides.push({ title, bullets: [] });
-            slides[0].image = image;
-          }
-          data = await builders.buildPptx({ title, slides });
-        }
-      }
-
-      const win = BrowserWindow.fromWebContents(event.sender);
-      const safe = title.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'artifact';
-      // automated tests (development runs only) name a folder instead of answering the dialog
-      const testDir = !app.isPackaged && process.env.THINKER_TEST_EXPORT_DIR;
-      const { canceled, filePath } = testDir
-        ? { canceled: false, filePath: path.join(testDir, `${safe}.${kind.ext}`) }
-        : await dialog.showSaveDialog(win, {
-          defaultPath: `${safe}.${kind.ext}`,
-          filters: [{ name: kind.name, extensions: [kind.ext] }]
-        });
-      if (canceled || !filePath) return { ok: false, canceled: true };
-      await fsPromises.writeFile(filePath, data);
-      return { ok: true, filePath };
-    } catch (error) {
-      console.error('Failed to export artifact:', error);
-      return { ok: false, error: error.message || 'Export failed' };
+      const names = await fsPromises.readdir(filePaths[0]);
+      return names.filter((n) => /\.pdf$/i.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 200).map((n) => path.join(filePaths[0], n));
+    } catch {
+      return [];
     }
   });
 
@@ -665,7 +557,7 @@ function registerIpcHandlers() {
   ipcMain.handle('theme:set', (event, theme) => {
     const colors = TITLEBAR_THEMES[theme === 'light' ? 'light' : 'dark'];
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') win.setTitleBarOverlay(colors);
+    recolorChrome(win, colors);
     return true;
   });
 
@@ -697,124 +589,22 @@ function registerIpcHandlers() {
   ipcMain.handle('conv:truncate', (_event, id, keep) => store.truncateMessages(String(id), Number(keep)));
   ipcMain.handle('conv:fork', (_event, id, keep) => store.forkConversation(String(id), Number(keep)));
 
-  // Thinker Remote: share one artifact or project on the local network. Off until asked.
-  const remote = createRemoteServer({ appRoot: __dirname });
-  let texApi = null;
-  const lanAddresses = () => Object.values(os.networkInterfaces()).flat()
-    .filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address);
-  remote.events.on('change', () => {
-    for (const win of BrowserWindow.getAllWindows()) { try { win.webContents.send('remote:changed'); } catch { /* closing */ } }
-  });
-  app.on('before-quit', () => { remote.stop(); });
-  const remoteView = () => ({ running: remote.running, address: remote.address, lan: lanAddresses(), shares: remote.listShares() });
-  const shareLinks = (share) => {
-    const a = remote.address;
-    if (!a) return [];
-    const hosts = a.host === '127.0.0.1' ? ['127.0.0.1'] : lanAddresses();
-    return hosts.map((h) => `http://${h}:${a.port}/s/${share.token}/`);
-  };
-  ipcMain.handle('remote:status', () => {
-    const view = remoteView();
-    return { ...view, shares: view.shares.map((s) => ({ ...s, urls: shareLinks(s) })) };
-  });
-  ipcMain.handle('remote:share', async (_e, req) => {
-    const kind = String(req?.kind || '');
-    const ref = String(req?.id || '');
-    const local = req?.scope === 'local';
-    const ttlMs = Math.max(0.25, Math.min(Number(req?.hours) || 4, 24)) * 3600 * 1000;
-    let provider;
-    let title;
-    let collab = null;
-    if (kind === 'artifact') {
-      const found = artifacts().get(ref);
-      if (!found) throw new Error('That artifact no longer exists.');
-      title = found.title;
-      provider = { content: async () => ({ type: 'html', html: artifacts().get(ref)?.html || '' }) };
-    } else if (kind === 'tex') {
-      const found = spaces().getProject(ref);
-      if (!found) throw new Error('That project no longer exists.');
-      title = found.name;
-      if (req?.allowEdit) {
-        collab = createCollab({ root: found.rootPath, onError: (error) => console.error('[collab]', error.message) });
-      }
-      provider = {
-        compile: async () => {
-          const result = await texApi.compileProject(found.id);
-          if (result?.notReady) return result;
-          for (const win of BrowserWindow.getAllWindows()) { try { win.webContents.send('remote:built', { projectId: found.id, ok: result.ok, problems: result.problems, log: result.log, durationMs: result.durationMs }); } catch { /* closing */ } }
-          if (result.ok) remote.bumpRef('tex', found.id);
-          return result;
-        },
-        content: async () => ({
-          type: 'pdf',
-          file: path.join(app.getPath('userData'), 'ThinkerTex', 'builds', found.id, path.basename(found.mainFile).replace(/\.tex$/i, '.pdf'))
-        })
-      };
-    } else {
-      throw new Error('That cannot be shared.');
+  // ThinkerTex is its own app now. This only asks Windows to open it through its thinkertex:// link.
+  ipcMain.handle('app:openThinkerTex', async () => {
+    try {
+      // Windows keeps its link handlers in the registry; macOS and Linux can be asked directly
+      const registered = process.platform === 'win32'
+        ? ['HKCU', 'HKLM'].some((hive) => spawnSync('reg', ['query', `${hive}\\Software\\Classes\\thinkertex`], { windowsHide: true }).status === 0)
+        : Boolean(app.getApplicationNameForProtocol('thinkertex://'));
+      if (!registered) return { ok: false, notInstalled: true };
+      await shell.openExternal('thinkertex://open');
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) };
     }
-    if (remote.running && remote.address.host === '127.0.0.1' && !local) await remote.stop();
-    await remote.start({ bindHost: local ? '127.0.0.1' : '0.0.0.0' });
-    const made = remote.createShare({ kind, title, ref, provider, ttlMs, collab, allowEdit: Boolean(req?.allowEdit && collab) });
-    return { ...made, urls: shareLinks({ token: made.token }), lan: lanAddresses(), local };
-  });
-  ipcMain.handle('remote:end', async (_e, id) => {
-    const ended = remote.endShare(String(id));
-    if (!remote.listShares().length) await remote.stop();
-    return ended;
-  });
-  ipcMain.handle('remote:stopAll', async () => { await remote.stop(); return true; });
-
-  // The host's own editor joins the shared copy of a file, so host and guests edit the same text.
-  const hostDocs = new Map(); // `${projectId}:${rel}` -> { entry, collab, off }
-  const hostKey = (projectId, rel) => `${projectId}:${rel}`;
-  ipcMain.handle('collab:open', (event, projectId, rel) => {
-    const collab = remote.collabFor('tex', String(projectId));
-    if (!collab) return null;
-    const key = hostKey(projectId, rel);
-    if (hostDocs.has(key)) { collab.release(hostDocs.get(key).entry); hostDocs.get(key).off(); hostDocs.delete(key); }
-    const entry = collab.open(String(rel));
-    const send = (channel, payload) => { try { if (!event.sender.isDestroyed()) event.sender.send(channel, payload); } catch { /* closing */ } };
-    const onUpdate = (update, origin) => { if (origin !== 'host') send('collab:update', { projectId, rel, update }); };
-    const onAwareness = ({ added, updated, removed }, origin) => {
-      if (origin === 'host') return;
-      send('collab:awareness', { projectId, rel, update: awarenessProtocol.encodeAwarenessUpdate(entry.awareness, added.concat(updated, removed)) });
-    };
-    entry.listeners.add(onUpdate);
-    entry.awareness.on('update', onAwareness);
-    hostDocs.set(key, { entry, collab, off: () => { entry.listeners.delete(onUpdate); entry.awareness.off('update', onAwareness); } });
-    return {
-      state: Y.encodeStateAsUpdate(entry.doc),
-      awareness: awarenessProtocol.encodeAwarenessUpdate(entry.awareness, [...entry.awareness.getStates().keys()])
-    };
-  });
-  ipcMain.handle('collab:update', (_e, projectId, rel, update) => {
-    const held = hostDocs.get(hostKey(projectId, rel));
-    if (held && !held.entry.dead) Y.applyUpdate(held.entry.doc, new Uint8Array(update), 'host');
-    return true;
-  });
-  ipcMain.handle('collab:awareness', (_e, projectId, rel, update) => {
-    const held = hostDocs.get(hostKey(projectId, rel));
-    if (held && !held.entry.dead) awarenessProtocol.applyAwarenessUpdate(held.entry.awareness, new Uint8Array(update), 'host');
-    return true;
-  });
-  ipcMain.handle('collab:close', (_e, projectId, rel) => {
-    const key = hostKey(projectId, rel);
-    const held = hostDocs.get(key);
-    if (!held) return false;
-    held.off();
-    held.collab.release(held.entry);
-    hostDocs.delete(key);
-    return true;
   });
 
-  // ThinkerTex: the engine ships next to the app when packaged, and in vendor/ while developing.
-  texApi = registerTexIpc({
-    ipcMain, dialog, shell, BrowserWindow, app, spaces, onBuilt: (projectId) => remote.bumpRef('tex', projectId),
-    enginePath: app.isPackaged ? path.join(process.resourcesPath, 'tectonic', 'tectonic.exe') : path.join(__dirname, 'vendor', 'tectonic', 'tectonic.exe')
-  });
-
-  // Thinkspaces and ThinkerTex projects. Every call validates its arguments; nothing here touches files.
+  // Thinkspaces. Every call validates its arguments; nothing here touches files.
   const text = (v) => String(v ?? '');
   const paths = (v) => (Array.isArray(v) ? v.map(text).slice(0, 500) : []);
   ipcMain.handle('wsconv:list', (_e, id) => store.listWorkspaceConversations(text(id)));
@@ -829,11 +619,6 @@ function registerIpcHandlers() {
   ipcMain.handle('ws:removeDocument', (_e, id, docId) => spaces().removeDocument(text(id), text(docId)));
   ipcMain.handle('ws:reorderDocuments', (_e, id, order) => spaces().reorderDocuments(text(id), paths(order)));
   ipcMain.handle('ws:forDocument', (_e, docId) => spaces().workspacesForDocument(text(docId)));
-  ipcMain.handle('art:list', (_e, filter) => artifacts().list(filter || {}));
-  ipcMain.handle('art:get', (_e, id) => artifacts().get(text(id)));
-  ipcMain.handle('art:create', (_e, fields) => artifacts().create(fields || {}));
-  ipcMain.handle('art:update', (_e, id, patch) => artifacts().update(text(id), patch || {}));
-  ipcMain.handle('art:delete', (_e, id) => artifacts().remove(text(id)));
   ipcMain.handle('proj:list', () => spaces().listProjects());
   ipcMain.handle('proj:get', (_e, id) => spaces().getProject(text(id)));
   ipcMain.handle('proj:update', (_e, id, patch) => spaces().updateProject(text(id), patch || {}));
@@ -991,16 +776,62 @@ function registerIpcHandlers() {
     return { error: 'This took too long and was stopped.' };
   }
 
+  // An answer comes back as lines of JSON: {chunk} while it is being written, then {final}. Each chunk is passed to the
+  // window as it arrives, so the first words show up long before the whole answer exists. Resolves to the final result.
+  async function streamAgent(sender, requestId, data, signal) {
+    const response = await backendPost('/agent/invoke-stream', data, signal, { responseType: 'stream', timeout: 0 });
+    return new Promise((resolve, reject) => {
+      const stream = response.data;
+      let buffer = '';
+      let settled = false;
+      // a stalled provider must not hang the chat: give up when nothing has arrived for this long
+      let idle;
+      const arm = () => { clearTimeout(idle); idle = setTimeout(() => finish(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })), 150000); };
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(idle);
+        stream.destroy();
+        error ? reject(error) : resolve(value);
+      };
+      const handle = (line) => {
+        if (!line.trim()) return;
+        let event;
+        try { event = JSON.parse(line); } catch { return; }
+        if (event.chunk !== undefined) {
+          if (!sender.isDestroyed()) sender.send('agent:chunk', { requestId, text: event.chunk });
+        } else if (event.cancelled) {
+          finish(Object.assign(new Error('Stopped.'), { code: 'ERR_CANCELED' }));
+        } else if (event.final !== undefined) {
+          finish(null, event.final);
+        }
+      };
+      arm();
+      stream.on('data', (piece) => {
+        arm();
+        buffer += piece.toString('utf8');
+        let at;
+        while ((at = buffer.indexOf('\n')) >= 0) {
+          handle(buffer.slice(0, at));
+          buffer = buffer.slice(at + 1);
+        }
+      });
+      stream.on('end', () => { handle(buffer); finish(new Error('The AI stopped before it finished answering.')); });
+      stream.on('error', (error) => finish(signal.aborted ? Object.assign(new Error('Stopped.'), { code: 'ERR_CANCELED' }) : error));
+      signal.addEventListener('abort', () => finish(Object.assign(new Error('Stopped.'), { code: 'ERR_CANCELED' })), { once: true });
+    });
+  }
+
   ipcMain.handle('agent:invoke', async (event, data) => {
     const requestId = String(data?.requestId || '');
     const controller = new AbortController();
     if (requestId) inflightAgentCalls.set(requestId, controller);
     try {
-      const response = await backendPost('/agent/invoke', resolveSecrets(data), controller.signal);
-      if (response.data && response.data.job) {
-        return { ok: true, result: await followJob(event.sender, requestId, response.data.job, controller.signal) };
+      const final = await streamAgent(event.sender, requestId, resolveSecrets(data), controller.signal);
+      if (final && final.job) {
+        return { ok: true, result: await followJob(event.sender, requestId, final.job, controller.signal) };
       }
-      return { ok: true, result: response.data };
+      return { ok: true, result: final };
     } catch (error) {
       if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
         return { ok: false, cancelled: true, error: 'Stopped.' };
@@ -1012,6 +843,33 @@ function registerIpcHandlers() {
       if (requestId) inflightAgentCalls.delete(requestId);
     }
   });
+
+  // Reading a scanned page: one page picture in, its text out (see agent-handler/services/ocr.py).
+  ipcMain.handle('ocr:page', async (_event, data) => {
+    try {
+      const response = await backendPost('/ocr/page', resolveSecrets(data));
+      return { ok: true, result: response.data };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+  ipcMain.handle('ocr:localStatus', async () => {
+    try {
+      if (!backendIsUp) await backendUp;
+      const response = await axios.get(`${BACKEND_URL}/ocr/local/status`, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 10000 });
+      return response.data;
+    } catch { return { package: false, model: false }; }
+  });
+  ipcMain.handle('ocr:localInstall', async () => {
+    try {
+      if (!backendIsUp) await backendUp;
+      const response = await axios.post(`${BACKEND_URL}/ocr/local/install`, {}, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 15 * 60 * 1000 });
+      return response.data;
+    } catch (error) { return { error: error.message }; }
+  });
+
+  // the chat asks whether the AI has finished starting, to show "AI starting..." until it has
+  ipcMain.handle('backend:isReady', () => backendIsUp);
 
   ipcMain.handle('agent:cancel', (_event, requestId) => {
     inflightAgentCalls.get(String(requestId))?.abort();
@@ -1156,6 +1014,25 @@ if (!gotTheLock) {
     }
   });
 
+  // macOS hands a double-clicked PDF to the app as an 'open-file' event instead of on the command line, and may do so
+  // before the app is ready. Clicking the Dock icon with no window open should bring a window back.
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    if (!String(filePath).toLowerCase().endsWith('.pdf')) return;
+    if (!app.isReady()) { startupPdfPath = filePath; return; }
+    const win = BrowserWindow.getFocusedWindow() || Array.from(windows)[0];
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+      win.webContents.send('open-pdf', filePath);
+    } else {
+      createMainWindow(filePath);
+    }
+  });
+  app.on('activate', () => {
+    if (app.isReady() && windows.size === 0) createMainWindow(null);
+  });
+
   // ── App startup flow ─────────────────────────────────────────────────────────
   app.whenReady().then(async () => {
     artifactProtocol.handleScheme(protocol, __dirname);
@@ -1166,10 +1043,8 @@ if (!gotTheLock) {
       const allowed = /^(thinker-artifact:|data:|blob:|about:)/.test(details.url) || details.url.startsWith('devtools:');
       callback({ cancel: url.startsWith('thinker-artifact:') && !allowed });
     });
-    // Hide application menu in production to prevent keyboard shortcut DevTools access
-    if (app.isPackaged) {
-      Menu.setApplicationMenu(null);
-    }
+    // No menu in production on Windows/Linux (it would be a way into DevTools); a small standard one on macOS
+    installAppMenu({ Menu, isPackaged: app.isPackaged });
 
     // Open the database first: everything else (splash theme, profiles, IPC handlers) reads from it.
     store = createStore(openDatabase(app.getPath('userData')));
@@ -1185,45 +1060,40 @@ if (!gotTheLock) {
     // Register all IPC handlers once
     registerIpcHandlers();
 
-    // 1. Show splash immediately
-    createSplash();
+    // 1. Open the window now. Reading PDFs never needs the backend.
+    createMainWindow(startupPdfPath);
 
-    // 2. Start backend (exe or venv fallback) on a random local port
+    // 2. Start the backend (exe or venv fallback) on a random local port, and let the window know when it answers.
     BACKEND_PORT = await pickFreePort();
     BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
     startBackend();
-
-    // 3. Wait until /health returns ok (up to 60 s)
-    const ready = await waitForBackend(60_000);
-    if (!ready) {
-      console.warn('[startup] Backend did not become healthy within 60 s – opening anyway.');
-    } else {
-      // Signal the splash to animate to 100%
-      if (splashWindow && !splashWindow.isDestroyed()) {
-        await splashWindow.webContents.executeJavaScript('window.onBackendReady && window.onBackendReady()').catch(() => {});
-        await new Promise(r => setTimeout(r, 500)); // brief pause so the user sees "Ready"
+    waitForBackend(60_000).then((ready) => {
+      if (!ready) console.warn('[startup] Backend did not become healthy within 60 s.');
+      backendIsUp = ready;
+      markBackendUp(ready);
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send('backend:state', { ready });
       }
-    }
-
-    // 4. Open the main window
-    createMainWindow(startupPdfPath);
-
-    // 5. Close splash
-    if (splashWindow && !splashWindow.isDestroyed()) {
-      splashWindow.close();
-      splashWindow = null;
-    }
+    });
   });
 }
 
-app.on('window-all-closed', () => {
-  // Kill the backend process when the app closes
+function stopBackend() {
   if (backendProcess) {
     try { backendProcess.kill(); } catch { /* ignore */ }
     backendProcess = null;
   }
-  if (process.platform !== 'darwin') app.quit();
+}
+
+// Windows and Linux: closing the last window ends the app. A Mac app stays alive without windows (the Dock icon brings
+// one back), so the backend keeps running there and is stopped when the app really quits.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    stopBackend();
+    app.quit();
+  }
 });
+app.on('before-quit', stopBackend);
 
 // 🖼️ Trigger snipping tool from renderer
 ipcMain.on('open-snipping-tool', (event) => {

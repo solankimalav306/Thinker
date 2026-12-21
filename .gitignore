@@ -22,10 +22,14 @@ plan.md
 # Distribution
 build/*
 !build/icon.ico
+!build/icon.icns
+!build/thinkertex.icns
+!build/entitlements.mac.plist
 dist/
 backend.exe
-backend.spec
+backend-bundle/
 *.spec
+!backend.spec
 # Python bytecode
 __pycache__/
 *.pyc
@@ -39,3 +43,7 @@ evals/results/eval-partial.json
 vendor/tectonic/
 evals/results/space-eval-partial.json
 evals/last-space-run.log
+
+# second app (ThinkerTex) build output
+dist-thinkertex*/
+!build/thinkertex.ico

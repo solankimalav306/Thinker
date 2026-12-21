@@ -88,17 +88,16 @@ def test_two_books_become_one_document_with_overview_patterns_notes_and_answers(
     job = jobs.Job()
     calls = []
     out = deepread.run(docs, "notes and answers to all the questions", wants("notes and answers to all the questions"), fake_llm(calls), job)
-    data = artifact_data(out["text"])
-    headings = [s["heading"] for s in data["sections"]]
+    text = out["text"]
+    assert "<artifact" not in text
+    headings = [line[3:] for line in text.splitlines() if line.startswith("## ")]
     assert headings[0] == "Overview" and "Pattern of the questions" in headings
     assert any(h.startswith("Alpha Book") for h in headings) and any(h.startswith("Beta Book") for h in headings)
-    text = "\n".join(s["text"] for s in data["sections"])
     assert "**Q1.**" in text and "**Answer:**" in text and "worked out by the AI" in text
     assert "Recall" in text and "100%" in text
     assert out["stats"]["questions"] == calls.count("deep_read") and calls.count("deep_pattern") == 1
     pairs = {(s["doc"], s["page"]) for s in out["sources"]}
     assert ("Alpha Book", 1) in pairs and all(isinstance(p, int) for _, p in pairs)
-    assert all(s["cite"].split("|")[0] in ("Alpha Book", "Beta Book") for s in data["sections"] if s["cite"])
     assert job.done == job.total and job.label == "Done"
 
 
@@ -134,8 +133,7 @@ def test_a_part_that_cannot_be_read_is_reported_and_the_rest_still_delivered():
     docs = [book("Alpha Book", 4)]
     parts, _, _ = deepread.plan_parts(docs)
     out = deepread.run(docs, "all the questions", wants("all the questions"), fake_llm(fail_on={1}), jobs.Job())
-    overview = artifact_data(out["text"])["sections"][0]["text"]
-    assert "could not be read" in overview and out["stats"]["parts_read"] == len(parts) - 1
+    assert "could not be read" in out["text"] and out["stats"]["parts_read"] == len(parts) - 1
 
 
 def test_nothing_readable_is_an_error_not_an_empty_document():

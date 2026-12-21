@@ -28,8 +28,8 @@ import { createOnboarding, TASKS, progress, nextTask } from "./onboarding.js";
 import { renderHelp, openGuide } from "./help.js";
 import { renderAbout } from "./about.js";
 import { createSpaces } from "./spaces.js";
-import { createArtifactsLibrary } from "./artifacts-library.js";
-import { createTexStudio } from "./tex-studio.js";
+import { createSpaceStrip } from "./space-strip.js";
+import { createSpaceChat } from "./space-chat.js";
 import { loadSettings, getSetting, setSetting, onSettingChange } from "./settings-registry.js";
 import { registerAllSettings } from "./settings-definitions.js";
 import { renderPreferences } from "./preferences-panel.js";
@@ -46,6 +46,8 @@ import { StickyNotesController } from "./sticky-notes-controller.js";
 import { HistoryController } from "./history-controller.js";
 import { FindController } from "./find-controller.js";
 import { refreshTokenDashboard, setUsagePeriod } from "./token-usage.js";
+import { configureOcr } from "./ocr.js";
+import { initToolbarMenus } from "./toolbar-menus.js";
 
 const elements = {
   appShell: document.querySelector(".app-shell"),
@@ -69,14 +71,14 @@ const elements = {
   welcomeSettingsBtn: document.getElementById("welcome-settings-btn"),
   navHome: document.getElementById("nav-home"),
   navReader: document.getElementById("nav-reader"),
+  spaceStrip: document.getElementById("space-strip"),
+  chatScope: document.getElementById("chat-scope"),
+  chatScopePdf: document.getElementById("chat-scope-pdf"),
+  chatScopeSpace: document.getElementById("chat-scope-space"),
+  spaceChatRoot: document.getElementById("space-chat-root"),
+  chatPanel: document.getElementById("chat-panel"),
   navSpaces: document.getElementById("nav-spaces"),
-  navTex: document.getElementById("nav-tex"),
-  texScreen: document.getElementById("tex-screen"),
-  texRoot: document.getElementById("tex-root"),
   spacesScreen: document.getElementById("spaces-screen"),
-  artifactsScreen: document.getElementById("artifacts-screen"),
-  artifactsContent: document.getElementById("artifacts-content"),
-  navArtifacts: document.getElementById("nav-artifacts"),
   spacesContent: document.getElementById("spaces-content"),
   spaceRow: document.getElementById("space-row"),
   navSettings: document.getElementById("nav-settings"),
@@ -236,15 +238,15 @@ let stickyPlacementPoint = null;
 let chatVisible = window.innerWidth >= 1360;
 let apiProfiles = [];
 const tabViewState = new Map();
-// Open Thinkspaces, ThinkerTex projects and artifacts sit in the tab strip next to the PDFs.
+// An open Thinkspace page sits in the tab strip next to the PDFs.
 const itemTabs = []; // { key, kind, id, title }
 let activeItemKey = null;
-const ITEM_VIEW = { space: "spaces", tex: "tex", artifact: "artifacts" };
-const ITEM_ICON = { space: "fa-layer-group", tex: "fa-pen-nib", artifact: "fa-shapes" };
-const ITEM_NAME = { space: "Thinkspace", tex: "project", artifact: "artifact" };
-const itemOpeners = { open: {}, list: {} }; // filled in once the three areas exist
+const ITEM_VIEW = { space: "spaces" };
+const ITEM_ICON = { space: "fa-layer-group" };
+const ITEM_NAME = { space: "Thinkspace" };
+const itemOpeners = { open: {}, list: {} }; // filled in once the two areas exist
 
-// The three areas tell us which item they are showing: an item, or null for their list page.
+// The two areas tell us which item they are showing: an item, or null for their list page.
 function onItem({ kind, id, title, gone }) {
   const key = id ? `${kind}:${id}` : null;
   if (gone && key) {
@@ -267,7 +269,7 @@ function closeItemTab(item) {
   if (at > -1) itemTabs.splice(at, 1);
   if (activeItemKey === item.key) {
     activeItemKey = null;
-    itemOpeners.list[item.kind]?.(); // leaves the project/space/artifact and shows that area's list
+    itemOpeners.list[item.kind]?.(); // leaves the project/space and shows that area's list
   } else {
     renderTabs();
   }
@@ -319,8 +321,7 @@ function syncLayoutToggles() {
   elements.settingsScreen.classList.toggle("visible", currentView === "settings");
   elements.helpScreen.classList.toggle("visible", currentView === "help");
   elements.spacesScreen.classList.toggle("visible", currentView === "spaces");
-  elements.artifactsScreen.classList.toggle("visible", currentView === "artifacts");
-  elements.texScreen.classList.toggle("visible", currentView === "tex");
+  elements.spaceStrip.classList.toggle("off", !(isReader));
   elements.readerLayout.classList.toggle("visible", isReader);
   elements.readerLayout.classList.toggle("sidebar-hidden", !showSidebar);
   elements.readerSidebar.classList.toggle("hidden", !showSidebar);
@@ -334,8 +335,6 @@ function syncLayoutToggles() {
   elements.navSettings.classList.toggle("active", currentView === "settings");
   elements.navHelp.classList.toggle("active", currentView === "help");
   elements.navSpaces.classList.toggle("active", currentView === "spaces");
-  elements.navArtifacts.classList.toggle("active", currentView === "artifacts");
-  elements.navTex.classList.toggle("active", currentView === "tex");
   elements.navOutline.classList.toggle("active", showSidebar && sidebarPanel === "outline");
   elements.navThumbs.classList.toggle("active", showSidebar && sidebarPanel === "thumbs");
   elements.navGlossary.classList.toggle("active", showSidebar && sidebarPanel === "glossary");
@@ -380,18 +379,6 @@ function showWelcome() {
   renderTabs();
   window.dispatchEvent(new CustomEvent("thinker:home-shown"));
   refreshTokenDashboard(elements, elements.tokenUsageProfileFilter?.value || "all");
-}
-
-function showTex() {
-  currentView = "tex";
-  syncLayoutToggles();
-  renderTabs();
-}
-
-function showArtifacts() {
-  currentView = "artifacts";
-  syncLayoutToggles();
-  renderTabs();
 }
 
 function showSpaces() {
@@ -571,6 +558,7 @@ function renderTabs(
   addTab.innerHTML = '<i class="fa-solid fa-plus"></i>';
   addTab.addEventListener("click", onAdd);
   elements.pdfTabs.appendChild(addTab);
+  window.dispatchEvent(new CustomEvent("thinker:tabs-rendered"));
 }
 
 function parentFolder(path) {
@@ -872,6 +860,25 @@ async function boot() {
   registerAllSettings();
   await loadSettings();
 
+  // Reading scanned pages: the AI option uses the chat model; the offline option needs a one-time download, asked first.
+  configureOcr({ getChatConfig: getCurrentChatConfig });
+  onSettingChange(async (key) => {
+    const choice = getSetting("ai.ocr");
+    if (key !== "ai.ocr" || (choice !== "local" && choice !== "auto")) return;
+    const status = await window.electronAPI.ocrLocalStatus();
+    if (status?.model) return;
+    // Auto still works without the download (it uses the AI model); Offline cannot, so it goes back to Off.
+    const fallback = async (note) => { setStatus(note); if (choice === "local") await setSetting("ai.ocr", "off"); };
+    if (!status?.package) return fallback("Offline reading is not available in this build.");
+    if (!window.confirm("Offline reading needs a one-time download of about 60 MB (the OCRia-nano models). Download now?")) {
+      return fallback(choice === "auto" ? "Scanned pages will be read by your AI model." : "Offline reading was not downloaded.");
+    }
+    setStatus("Downloading the offline reader\u2026");
+    const done = await window.electronAPI.ocrLocalInstall();
+    if (done?.model) setStatus("Offline reading is ready.");
+    else await fallback(done?.error || "The download did not finish.");
+  });
+
   const embeddingsStoragePath = await window.electronAPI.getUserDataPath();
 
   // Remember page, zoom and view mode per document (debounced, so scrolling doesn't hammer storage).
@@ -1029,6 +1036,7 @@ async function boot() {
     console.error("Failed to initialize MindMapController:", e);
   }
 
+  const highlightBatch = { chain: Promise.resolve(), pending: 0, jumped: false, found: 0 };
   const chat = new ChatController({
     chatHistory: elements.chatHistory,
     chatInput: elements.chatInput,
@@ -1059,7 +1067,18 @@ async function boot() {
     onTokenUsage: () => refreshTokenDashboard(elements, elements.tokenUsageProfileFilter?.value || "all"),
     onAgentAction: (action) => {
       if (action.type === 'highlight') {
-        pdf.findAndHighlight(action);
+        // one answer can carry several highlights: do them in order, and only the first moves the page
+        if (highlightBatch.pending === 0) { highlightBatch.jumped = false; highlightBatch.found = 0; }
+        highlightBatch.pending += 1;
+        highlightBatch.chain = highlightBatch.chain.then(async () => {
+          const pages = await pdf.findAndHighlight(action, { jump: !highlightBatch.jumped });
+          if (pages.length) { highlightBatch.jumped = true; highlightBatch.found += 1; }
+        }).catch((error) => {
+          console.error("highlight failed:", error);
+        }).then(() => {
+          highlightBatch.pending -= 1;
+          if (highlightBatch.pending === 0 && highlightBatch.found === 0) setStatus("I could not find that text in the PDF to highlight it.");
+        });
       } else if (action.type === 'note') {
         notes.addNote(action.content);
         sidebarPanel = "notes";
@@ -1696,45 +1715,88 @@ async function boot() {
   });
   elements.navHelp.addEventListener("click", showHelp);
 
-  // ThinkerTex
-  const texStudio = createTexStudio({ container: elements.texRoot, setStatus, go: showTex, onItem });
-  elements.navTex.addEventListener("click", () => texStudio.show());
-  document.addEventListener("visibilitychange", () => { if (document.hidden) texStudio.flush(); });
   window.addEventListener("thinker:status", (event) => setStatus(String(event.detail || "")));
 
-  // Thinkspaces
+  // Thinkspaces: the Reader with several PDFs. The strip above the page lists them, and the chat can answer from
+  // this PDF or from all of them.
+  let activeSpace = null;
+  let chatScope = "pdf";
+  let mountedSpaceKey = "";
+
+  const openPdfAt = async (path, page) => {
+    await openTab(path);
+    window.dispatchEvent(new CustomEvent("navigate-pdf-page", { detail: { page } }));
+  };
+
+  function syncChatScope() {
+    const has = Boolean(activeSpace);
+    elements.chatScope.hidden = !has;
+    if (!has) chatScope = "pdf";
+    const inSpace = has && chatScope === "space";
+    elements.chatPanel.classList.toggle("scope-space", inSpace);
+    elements.chatScopePdf.classList.toggle("active", !inSpace);
+    elements.chatScopeSpace.classList.toggle("active", inSpace);
+    elements.chatScopePdf.setAttribute("aria-pressed", String(!inSpace));
+    elements.chatScopeSpace.setAttribute("aria-pressed", String(inSpace));
+    if (has) {
+      const n = activeSpace.documents.filter((d) => d.path).length;
+      elements.chatScopeSpace.textContent = `All PDFs (${n})`;
+    }
+    if (inSpace) {
+      // rebuild only when the Thinkspace or its PDFs changed, so a chat in progress is not reset
+      const key = `${activeSpace.id}|${activeSpace.documents.map((d) => d.id).join(",")}`;
+      if (key !== mountedSpaceKey) {
+        mountedSpaceKey = key;
+        createSpaceChat(elements.spaceChatRoot, { space: activeSpace, openPdfAt, setStatus });
+      }
+    }
+  }
+
+  const spaceStrip = createSpaceStrip({
+    root: elements.spaceStrip,
+    openPdf: (path) => openTab(path),
+    openThinkerTex: async () => {
+      const result = await window.electronAPI.openThinkerTex();
+      if (!result?.ok) setStatus(result?.notInstalled ? "ThinkerTex is a separate app and is not installed on this computer." : "Could not open ThinkerTex.");
+    },
+    setStatus,
+    getActivePath: () => activeTabPath,
+    onChanged: (space) => { activeSpace = space; syncChatScope(); },
+    onLeave: ({ deleted } = {}) => {
+      activeSpace = null;
+      mountedSpaceKey = "";
+      elements.spaceChatRoot.textContent = "";
+      syncChatScope();
+      if (deleted) spaces.refreshHome().catch(() => {});
+    }
+  });
+  window.addEventListener("thinker:tabs-rendered", () => spaceStrip.refresh());
+  elements.chatScopePdf.addEventListener("click", () => { chatScope = "pdf"; syncChatScope(); });
+  elements.chatScopeSpace.addEventListener("click", () => { chatScope = "space"; syncChatScope(); });
+
   const spaces = createSpaces({
     container: elements.spacesContent,
     homeRow: elements.spaceRow,
-    openPdf: (path) => openTab(path),
-    openPdfAt: async (path, page) => {
-      await openTab(path);
-      window.dispatchEvent(new CustomEvent("navigate-pdf-page", { detail: { page } }));
+    enter: async (space) => {
+      activeSpace = space;
+      mountedSpaceKey = "";
+      spaceStrip.show(space);
+      chatScope = "space";
+      syncChatScope();
+      const inSpace = space.documents.find((d) => d.path && d.path === activeTabPath);
+      const first = inSpace || space.documents.find((d) => d.path);
+      if (first) await openTab(first.path);
+      showReader();
+      if (!chatVisible) elements.navChat.click();
     },
-    openProject: (id) => texStudio.openProject(id),
-    newProject: (workspaceId) => texStudio.showNewProject(workspaceId),
     setStatus,
     go: showSpaces,
     onItem
   });
   elements.navSpaces.addEventListener("click", () => spaces.showList());
 
-  // Artifacts
-  const artifactsLibrary = createArtifactsLibrary({
-    container: elements.artifactsContent,
-    openPdfAt: async (path, page) => {
-      await openTab(path);
-      window.dispatchEvent(new CustomEvent("navigate-pdf-page", { detail: { page } }));
-    },
-    setStatus,
-    go: showArtifacts,
-    onItem
-  });
-  itemOpeners.open = { space: (id) => spaces.showDetail(id), tex: (id) => texStudio.openProject(id), artifact: (id) => artifactsLibrary.open(id) };
-  itemOpeners.list = { space: () => spaces.showList(), tex: () => texStudio.showHome(), artifact: () => artifactsLibrary.showList() };
-  elements.navArtifacts.addEventListener("click", () => artifactsLibrary.showList());
-  // "Open in a tab" on an artifact card in any chat
-  window.addEventListener("thinker:open-artifact", (event) => artifactsLibrary.openDraft(event.detail));
+  itemOpeners.open = { space: (id) => spaces.showDetail(id) };
+  itemOpeners.list = { space: () => spaces.showList() };
   window.addEventListener("thinker:home-shown", () => spaces.refreshHome().catch(() => {}));
   spaces.refreshHome().catch(() => {});
   renderAbout(document.getElementById("settings-about"));
@@ -1772,6 +1834,7 @@ async function boot() {
   elements.zoomOutBtn.addEventListener("click", () => pdf.setScale((parseFloat(elements.zoomInput.value) || 150) / 100 - 0.1));
   elements.zoomInput.addEventListener("change", () => pdf.setScaleFromInput(elements.zoomInput.value));
 
+  initToolbarMenus();
   elements.modeSingleBtn.addEventListener("click", () => pdf.setViewMode("single"));
   elements.modeTwoBtn.addEventListener("click", () => pdf.setViewMode("two"));
   elements.modeScrollBtn.addEventListener("click", () => pdf.setViewMode("scroll"));
@@ -2335,7 +2398,7 @@ async function boot() {
   });
   const applyAiSettings = () => {
     if (elements.chatModeSelect) elements.chatModeSelect.value = getSetting("ai.defaultMode");
-    // one setting hides or shows the token line everywhere: reader, Thinkspace chat and ThinkerTex
+    // one setting hides or shows the token line everywhere: reader and Thinkspace chat
     document.body.classList.toggle("hide-token-counter", !getSetting("ai.showTokenCounter"));
   };
   applyAiSettings();

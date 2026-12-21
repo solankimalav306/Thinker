@@ -1322,3 +1322,79 @@
   color: var(--text-3);
   font-size: 0.7em;
 }
+
+/* ---------- Project lists on the ThinkerTex home (rows and cards) ---------- */
+.space-section {
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.space-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-3);
+}
+
+.space-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--border);
+}
+
+.space-row:first-child {
+  border-top: 0;
+}
+
+.space-row-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger, #dc2626) 14%, var(--surface));
+  color: var(--danger, #dc2626);
+}
+
+.space-row-icon.tex {
+  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
+  color: var(--primary);
+}
+
+.space-row-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.space-row-text strong,
+.space-row-text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-row-text small {
+  color: var(--text-3);
+}
+
+.space-row .btn {
+  flex: none;
+  min-height: 30px;
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 760px) {
+  .space-row {
+    flex-wrap: wrap;
+  }
+
+  .space-row-text {
+    flex-basis: calc(100% - 60px);
+  }
+}

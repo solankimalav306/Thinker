@@ -1,9 +1,7 @@
-// Thinkspaces: the list, the Home row and the page for one Thinkspace.
-// A Thinkspace groups PDFs and ThinkerTex projects. Removing things from it never deletes files.
+// Thinkspaces: the list, the Home row, and the start page of an empty Thinkspace.
+// A Thinkspace is the Reader with several PDFs: once it holds a PDF, opening it goes to the Reader with a strip of
+// its PDFs on top (see space-strip.js). Removing things from it never deletes files.
 import { timeAgo } from "./chat-groups.js";
-import { createSpaceChat } from "./space-chat.js";
-
-const COLORS = ["#6366f1", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#a855f7", "#14b8a6", "#64748b"];
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -28,13 +26,10 @@ function button(label, className, icon, onClick, title) {
 
 function countLabel(space) {
   const docs = space.documentCount ?? space.documents?.length ?? 0;
-  const projects = space.projectCount ?? space.projects?.length ?? 0;
-  const parts = [`${docs} document${docs === 1 ? "" : "s"}`];
-  if (projects) parts.push(`${projects} project${projects === 1 ? "" : "s"}`);
-  return parts.join(" · ");
+  return `${docs} PDF${docs === 1 ? "" : "s"}`;
 }
 
-export function createSpaces({ container, homeRow, api = window.electronAPI, openPdf, openPdfAt, openProject, newProject, setStatus, go, onItem = () => {} }) {
+export function createSpaces({ container, homeRow, api = window.electronAPI, enter, setStatus, go, onItem = () => {} }) {
   let currentId = null;
   let armedDelete = false;
 
@@ -51,7 +46,7 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
     homeRow.append(head);
 
     if (!spaces.length) {
-      const empty = el("p", "space-empty-line", "A Thinkspace keeps related PDFs and writing together, so you can work across them. Make one for a paper, a course or a case.");
+      const empty = el("p", "space-empty-line", "A Thinkspace keeps related PDFs together so you can ask across all of them. Make one for a paper, a course or a case.");
       homeRow.append(empty);
       return;
     }
@@ -63,25 +58,17 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
   function card(space) {
     const c = el("button", "space-card");
     c.type = "button";
-    c.style.setProperty("--space-color", space.color || COLORS[Math.abs(hash(space.id)) % COLORS.length]);
-    const dot = el("span", "space-dot");
     const text = el("span", "space-card-text");
     text.append(el("strong", "", space.name), el("span", "", countLabel(space)));
     if (space.lastOpenedAt || space.updatedAt) text.append(el("small", "", timeAgo(space.lastOpenedAt || space.updatedAt)));
-    c.append(dot, text);
+    c.append(text);
     c.addEventListener("click", () => showDetail(space.id));
     return c;
   }
 
-  function hash(text) {
-    let h = 0;
-    for (const ch of String(text)) h = (h * 31 + ch.charCodeAt(0)) | 0;
-    return h;
-  }
-
   async function createAndOpen() {
     const space = await api.createWorkspace({ name: "Untitled Thinkspace" });
-    setStatus("Thinkspace created. Give it a name.");
+    setStatus("Thinkspace created. Add some PDFs.");
     await showDetail(space.id, { rename: true });
   }
 
@@ -96,14 +83,14 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
     const head = el("header", "space-head");
     const title = el("div");
     title.append(el("p", "home-eyebrow", "Projects"), el("h1", "space-title", "Thinkspaces"),
-      el("p", "space-sub", "A Thinkspace keeps related PDFs and writing projects together, so you can work across them."));
+      el("p", "space-sub", "A Thinkspace is the Reader with several PDFs: read one, and ask the chat about this PDF or all of them."));
     head.append(title, button("New Thinkspace", "btn primary lg", "fa-plus", () => createAndOpen()));
     page.append(head);
 
     if (!spaces.length) {
       const empty = el("div", "space-empty");
       empty.append(el("i", "fa-solid fa-layer-group"), el("h3", "", "No Thinkspaces yet"),
-        el("p", "", "Make one for a paper you are writing, a course, or a case. Add the PDFs you read for it and the LaTeX you write."));
+        el("p", "", "Make one for a paper, a course or a case, then drop the PDFs you read for it."));
       empty.append(button("Create your first Thinkspace", "btn primary", "fa-plus", () => createAndOpen()));
       page.append(empty);
     } else {
@@ -115,27 +102,27 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
   }
 
   // ---- one Thinkspace --------------------------------------------------------------------------
+  // With PDFs in it, a Thinkspace is the Reader (the app does that); only an empty one shows this start page.
   async function showDetail(id, options = {}) {
     currentId = id;
     armedDelete = false;
-    go();
     const space = await api.getWorkspace(id);
     if (!space) {
       setStatus("That Thinkspace is gone.");
       return showList();
     }
     api.markWorkspaceOpened(id);
-    onItem({ kind: "space", id, title: space.name });
+    if (space.documents.some((d) => d.path)) {
+      onItem({ kind: "space", id: null });
+      return enter(space);
+    }
+    go();
+    onItem({ kind: "space", id: null });
     container.textContent = "";
     const page = el("div", "space-page");
-    page.style.setProperty("--space-color", space.color || COLORS[Math.abs(hash(space.id)) % COLORS.length]);
+    page.append(button("All Thinkspaces", "btn space-back", "fa-chevron-left", () => showList()));
 
-    const back = button("All Thinkspaces", "btn space-back", "fa-chevron-left", () => showList());
-    page.append(back);
-
-    // name and description, edited in place
     const head = el("header", "space-head");
-    const titleBox = el("div", "space-titlebox");
     const name = el("input", "space-name-input");
     name.type = "text";
     name.value = space.name;
@@ -152,68 +139,19 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
     };
     name.addEventListener("blur", saveName);
     name.addEventListener("keydown", (e) => { if (e.key === "Enter") name.blur(); if (e.key === "Escape") { name.value = space.name; name.blur(); } });
-    const desc = el("textarea", "space-desc-input");
-    desc.rows = 2;
-    desc.maxLength = 500;
-    desc.placeholder = "What is this Thinkspace for? (optional)";
-    desc.value = space.description || "";
-    desc.setAttribute("aria-label", "Thinkspace description");
-    desc.addEventListener("blur", async () => {
-      if (desc.value.trim() !== (space.description || "")) {
-        await api.updateWorkspace(id, { description: desc.value.trim() });
-        space.description = desc.value.trim();
-      }
-    });
-    titleBox.append(name, desc);
-    head.append(el("span", "space-dot big"), titleBox);
+    head.append(name);
     page.append(head);
 
-    // two columns on a wide window: documents and projects on the left, the Thinkspace chat on the right
-    const layout = el("div", "space-layout");
-    const main = el("div", "space-main");
-    const side = el("aside", "space-chat-card");
-    layout.append(main, side);
-
-    // actions
+    const drop = el("div", "space-drop");
+    drop.append(el("i", "fa-solid fa-file-circle-plus"), el("h3", "", "Drop PDFs here"), el("p", "", "Or choose them. They stay where they are; a Thinkspace only remembers which ones belong together."));
     const actions = el("div", "space-actions");
     actions.append(
-      button("Add PDFs", "btn primary", "fa-file-circle-plus", async () => {
-        const files = await api.pickPdfs();
-        if (files.length) await addFiles(files);
-      }),
-      button("New LaTeX project", "btn", "fa-pen-nib", () => newProject?.(id), "Start a ThinkerTex project in this Thinkspace"),
-      button("Link a project", "btn", "fa-link", () => linkProjectMenu(space, actions), "Link a ThinkerTex project that already exists")
+      button("Add PDFs", "btn primary", "fa-file-circle-plus", async () => addFiles(await api.pickPdfs())),
+      button("Open a folder", "btn", "fa-folder-open", async () => addFiles(await api.pickPdfFolder()), "Add every PDF in a folder")
     );
-    main.append(actions);
+    drop.append(actions);
+    page.append(drop);
 
-    // documents
-    const docsCard = el("section", "space-section");
-    const docsHead = el("div", "card-head");
-    docsHead.append(el("h3", "", `Documents (${space.documents.length})`));
-    docsCard.append(docsHead);
-    const docList = el("ul", "space-list");
-    docList.setAttribute("aria-label", "Documents in this Thinkspace");
-    if (!space.documents.length) {
-      const li = el("li", "space-list-empty", "No documents yet. Add PDFs, or drop them anywhere on this page.");
-      docList.append(li);
-    }
-    space.documents.forEach((doc, index) => docList.append(docRow(space, doc, index)));
-    docsCard.append(docList);
-    main.append(docsCard);
-
-    // projects
-    const projCard = el("section", "space-section");
-    const projHead = el("div", "card-head");
-    projHead.append(el("h3", "", `ThinkerTex projects (${space.projects.length})`));
-    projCard.append(projHead);
-    const projList = el("ul", "space-list");
-    projList.setAttribute("aria-label", "ThinkerTex projects in this Thinkspace");
-    if (!space.projects.length) projList.append(el("li", "space-list-empty", "No LaTeX projects here yet. A project can also live on its own, outside any Thinkspace."));
-    space.projects.forEach((project) => projList.append(projectRow(space, project)));
-    projCard.append(projList);
-    main.append(projCard);
-
-    // danger zone
     const danger = el("div", "space-danger");
     const del = el("button", "btn danger-link");
     del.type = "button";
@@ -227,14 +165,11 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
         return;
       }
       await api.deleteWorkspace(id);
-      onItem({ kind: "space", id, gone: true });
       setStatus("Thinkspace deleted. Your PDFs and files were not touched.");
       showList();
     });
     danger.append(del);
-    main.append(danger);
-    page.append(layout);
-    createSpaceChat(side, { api, space, openPdfAt: openPdfAt || ((path) => openPdf(path)), setStatus });
+    page.append(danger);
 
     // drop PDFs onto the page
     page.addEventListener("dragover", (e) => {
@@ -247,8 +182,7 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
       if (!files.length) return;
       e.preventDefault();
       e.stopPropagation(); // the window-level drop would open them instead
-      const paths = files.map((f) => api.getPathForFile(f)).filter(Boolean);
-      await addFiles(paths);
+      await addFiles(files.map((f) => api.getPathForFile(f)).filter(Boolean));
     });
 
     container.append(page);
@@ -256,87 +190,16 @@ export function createSpaces({ container, homeRow, api = window.electronAPI, ope
   }
 
   async function addFiles(paths) {
+    if (!paths?.length) return;
     const result = await api.addWorkspaceDocuments(currentId, paths);
     const bits = [];
     if (result.added.length) bits.push(`Added ${result.added.length} PDF${result.added.length === 1 ? "" : "s"}.`);
-    const dup = result.skipped.filter((s) => s.reason === "already-there").length;
     const bad = result.skipped.filter((s) => s.reason === "not-pdf").length;
     const gone = result.skipped.filter((s) => s.reason === "missing").length;
-    if (dup) bits.push(`${dup} already there.`);
     if (bad) bits.push(`${bad} ${bad === 1 ? "is" : "are"} not a PDF.`);
     if (gone) bits.push(`${gone} could not be found.`);
     setStatus(bits.join(" ") || "Nothing to add.");
     await showDetail(currentId);
-  }
-
-  function docRow(space, doc, index) {
-    const li = el("li", "space-row");
-    li.draggable = true;
-    li.dataset.id = doc.id;
-    const icon = el("span", "space-row-icon");
-    icon.append(el("i", "fa-solid fa-file-pdf"));
-    const text = el("span", "space-row-text");
-    text.append(el("strong", "", doc.title), el("small", "", doc.path || "File not found"));
-    const open = button("Open", "btn", "fa-book-open", () => openPdf(doc.path), `Open ${doc.title}`);
-    open.disabled = !doc.path;
-    const up = button("", "btn icon-btn", "fa-arrow-up", () => move(space, index, -1), `Move ${doc.title} up`);
-    const down = button("", "btn icon-btn", "fa-arrow-down", () => move(space, index, 1), `Move ${doc.title} down`);
-    up.disabled = index === 0;
-    down.disabled = index === space.documents.length - 1;
-    const remove = button("", "btn icon-btn", "fa-xmark", async () => {
-      await api.removeWorkspaceDocument(space.id, doc.id);
-      setStatus(`${doc.title} removed from this Thinkspace. The file was not deleted.`);
-      showDetail(space.id);
-    }, `Remove ${doc.title} from this Thinkspace`);
-    li.append(icon, text, open, up, down, remove);
-    return li;
-  }
-
-  async function move(space, index, delta) {
-    const order = space.documents.map((d) => d.id);
-    const target = index + delta;
-    if (target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target], order[index]];
-    await api.reorderWorkspaceDocuments(space.id, order);
-    showDetail(space.id);
-  }
-
-  function projectRow(space, project) {
-    const li = el("li", "space-row");
-    const icon = el("span", "space-row-icon tex");
-    icon.append(el("i", "fa-solid fa-pen-nib"));
-    const text = el("span", "space-row-text");
-    text.append(el("strong", "", project.name), el("small", "", project.rootPath));
-    const open = button("Open", "btn", "fa-pen-to-square", () => openProject?.(project.id), `Open ${project.name} in ThinkerTex`);
-    const unlink = button("", "btn icon-btn", "fa-link-slash", async () => {
-      await api.unlinkProject(space.id, project.id);
-      setStatus(`${project.name} unlinked. The project and its files are untouched.`);
-      showDetail(space.id);
-    }, `Unlink ${project.name} from this Thinkspace`);
-    li.append(icon, text, open, unlink);
-    return li;
-  }
-
-  async function linkProjectMenu(space, anchor) {
-    anchor.querySelector(".space-menu")?.remove();
-    const all = await api.listProjects();
-    const linked = new Set(space.projects.map((p) => p.id));
-    const choices = all.filter((p) => !linked.has(p.id));
-    const menu = el("div", "space-menu");
-    if (!choices.length) {
-      menu.append(el("p", "space-menu-empty", all.length ? "All your projects are already linked." : "You have no ThinkerTex projects yet."));
-    }
-    choices.forEach((project) => {
-      const item = button(project.name, "space-menu-item", "fa-pen-nib", async () => {
-        await api.linkProject(space.id, project.id);
-        setStatus(`${project.name} linked.`);
-        showDetail(space.id);
-      });
-      menu.append(item);
-    });
-    anchor.append(menu);
-    const close = (e) => { if (!menu.contains(e.target)) { menu.remove(); document.removeEventListener("mousedown", close); } };
-    setTimeout(() => document.addEventListener("mousedown", close), 0);
   }
 
   return { refreshHome, showList, showDetail, getCurrent: () => currentId };

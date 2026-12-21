@@ -12,3 +12,4 @@ langgraph
 duckduckgo-search
 langchain-community
 langchain-openai
+liteparse

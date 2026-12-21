@@ -1,0 +1,134 @@
+{
+  "appId": "com.thinker.thinkertex",
+  "productName": "ThinkerTex",
+  "copyright": "Copyright 2025 Thinker",
+  "extraMetadata": {
+    "name": "thinkertex",
+    "productName": "ThinkerTex",
+    "description": "LaTeX studio with a live preview",
+    "main": "thinkertex-main.js"
+  },
+  "directories": {
+    "output": "dist-thinkertex"
+  },
+  "files": [
+    "thinkertex-main.js",
+    "thinkertex-preload.js",
+    "platform-paths.js",
+    "app-menu.js",
+    "window-chrome.js",
+    "thinkertex-import.js",
+    "app-storage.js",
+    "secrets.js",
+    "database.js",
+    "store.js",
+    "workspaces.js",
+    "llm-handler.js",
+    "external-links.js",
+    "tex-log.js",
+    "tex-compile.js",
+    "tex-service.js",
+    "tex-projects.js",
+    "tex-templates.js",
+    "renderer/thinkertex.html",
+    "renderer/css/tokens.css",
+    "renderer/css/base.css",
+    "renderer/css/components.css",
+    "renderer/css/shell.css",
+    "renderer/css/screens.css",
+    "renderer/css/overlays.css",
+    "renderer/css/spaces.css",
+    "renderer/css/tex.css",
+    "renderer/css/pdf.css",
+    "renderer/css/thinkertex-app.css",
+    "renderer/js/thinkertex-app.js",
+    "renderer/js/pdfjs-config.js",
+    "renderer/js/tex-studio.js",
+    "renderer/js/tex-agent.js",
+    "renderer/js/tex-agent-core.js",
+    "renderer/js/tex-blocks.js",
+    "renderer/js/visual-editor.js",
+    "renderer/js/highlight-match.js",
+    "renderer/js/pdf-controller.js",
+    "renderer/js/pdf-links.js",
+    "renderer/js/page-geometry.js",
+    "renderer/js/page-text.js",
+    "renderer/js/ocr.js",
+    "renderer/js/settings-registry.js",
+    "renderer/js/state.js",
+    "renderer/js/theme.js",
+    "renderer/js/ai-usage.js",
+    "renderer/js/token-usage.js",
+    "renderer/js/chat-groups.js",
+    "renderer/vendor/pdfjs/**/*",
+    "renderer/vendor/fontawesome/**/*",
+    "renderer/vendor/fonts/**/*",
+    "renderer/vendor/code-editor/**/*",
+    "renderer/assets/brand/thinkertex-icon-256.png",
+    "renderer/assets/brand/thinkertex-icon-512.png",
+    "renderer/assets/logo.png",
+    "renderer/assets/thinkertex-atom.png",
+    "tex-zip.js",
+    "tex-overleaf.js",
+    "renderer/js/tt-prefs.js",
+    "renderer/js/tt-themes.js",
+    "renderer/js/tex-markdown.js",
+    "renderer/js/tex-equation.js",
+    "renderer/js/tex-tools.js"
+  ],
+  "protocols": [
+    {
+      "name": "ThinkerTex",
+      "schemes": [
+        "thinkertex"
+      ]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/thinkertex.ico",
+    "extraResources": [
+      {
+        "from": "vendor/tectonic/tectonic.exe",
+        "to": "tectonic/tectonic.exe"
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "ThinkerTex"
+  },
+  "mac": {
+    "category": "public.app-category.education",
+    "target": [
+      {
+        "target": "dmg"
+      }
+    ],
+    "icon": "build/thinkertex.icns",
+    "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "build/entitlements.mac.plist",
+    "entitlementsInherit": "build/entitlements.mac.plist",
+    "extraResources": [
+      {
+        "from": "vendor/tectonic/tectonic",
+        "to": "tectonic/tectonic"
+      }
+    ]
+  },
+  "dmg": {
+    "title": "${productName} ${version}"
+  }
+}

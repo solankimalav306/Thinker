@@ -1,8 +1,7 @@
 """Artifacts: deciding that one is wanted, which kind, and making it.
 
-An artifact is an interactive or visual document made from the document(s): a checklist, a quiz, a diagram and so on.
-The kinds are a small fixed list. For most of them the model does not write a page: it writes small data (a list of
-tasks, the questions of a quiz) in a format that is checked here and again in the app, and the app draws and runs it.
+An artifact is an interactive or visual document made from the document(s): a quiz, flashcards, a table or a timeline.
+The kinds are a small fixed list. The model does not write a page: it writes small data (the questions of a quiz) in a format that is checked here and again in the app, and the app draws and runs it.
 That is cheaper to produce, always looks right, and needs no code from the model.
 
 The work is its own path through the agent, so an ordinary question never carries any of this in its prompt.
@@ -11,51 +10,35 @@ The work is its own path through the agent, so an ordinary question never carrie
 import json
 import re
 
-# kind -> (label, what it is for). "live" kinds are made of data; the others are written as a page.
+# kind -> (label, what it is for, always True: every kind is made of data)
 KINDS = {
-    "checklist": ("Checklist", "things to do, with progress", True),
-    "steps": ("Steps", "a plan or guide to follow, one step at a time", True),
     "quiz": ("Quiz", "questions with answers and a score", True),
     "flashcards": ("Flashcards", "cards to flip and review", True),
     "table": ("Table", "rows and columns that can be sorted", True),
-    "chart": ("Chart", "a bar, line or pie chart of numbers from the document", True),
-    "diagram": ("Diagram", "a flowchart or a mind map", True),
     "timeline": ("Timeline", "events in order", True),
-    "document": ("Document", "a written report or summary", True),
-    "slides": ("Slides", "a slide deck", False),
-    "page": ("Web page", "a full interactive web page: a notes site, a tracker, a dashboard, a calculator, anything", False),
 }
 LIVE = {k for k, v in KINDS.items() if v[2]}
 
 # ---- deciding ---------------------------------------------------------------------------------------------------
 
 # Asking for an artifact by name always gets one.
-_EXPLICIT = re.compile(r"\b(artifacts?|web ?pages?|html)\b", re.I)
+_EXPLICIT = re.compile(r"\b(artifacts?)\b", re.I)
 # Asking to be given something made.
 _VERB = re.compile(r"\b(make|create|build|generate|give|show|draw|write|prepare|produce|turn|put|design|need|want|can you|could you|please|quiz me|test me)\b", re.I)
 
 # Words that name a kind, in the order they win. A document or report alone is not a request for an artifact
 # (that is a summary, or notes); it only counts when the person also says "artifact".
 _KIND_WORDS = [
-    ("page", r"\b(web[- ]?based|web ?sites?|web ?apps?|interactive (?:notes|guide|dashboard|study|site)|study site|dashboard|tracker)\b"),
     ("quiz", r"\b(quiz|quizzes|test me|mcqs?|multiple[- ]choice|practice (?:questions|test)|exam questions)\b"),
     ("flashcards", r"\b(flash ?cards?|revision cards?|memori[sz]e)\b"),
-    ("slides", r"\b(slides?|slide ?deck|presentation|powerpoint)\b"),
-    ("page", r"\b(web ?pages?|html|calculator|simulat(?:or|ion)|mini[- ]?game|interactive (?:page|tool|demo))\b"),
     ("timeline", r"\b(timelines?|deadlines?|milestones?|chronolog\w*|schedule)\b"),
-    ("diagram", r"\b(diagrams?|flow ?charts?|workflow|process map|architecture|mind ?maps?|concept map)\b"),
-    ("chart", r"\b(charts?|graphs?|plots?|bar chart|pie chart|line chart)\b"),
     ("table", r"\b(tables?|comparison|matrix)\b"),
-    ("steps", r"\b(steps?|step[- ]by[- ]step|walk ?through|roadmap|procedure|instructions|how to|plan)\b"),
-    ("checklist", r"\b(check ?lists?|to[- ]?do|todo|task list|tasks|things to do|(?:what|everything) (?:i|we|you) (?:have|has|need|must|should) to do|requirements?)\b"),
-    ("document", r"\b(one[- ]page(?:r)?|cheat ?sheet|study guide|write-?up|report|essay|summary document|document)\b"),
 ]
 _KIND_RE = [(kind, re.compile(pattern, re.I)) for kind, pattern in _KIND_WORDS]
 # kinds a person may ask for plainly, without saying "artifact"; the vaguer ones need the word
-_NEEDS_THE_WORD = {"document", "steps", "checklist", "table", "page"}
+_NEEDS_THE_WORD = {"table"}
 # but these read as unmistakable when put with a verb of making
-_PLAIN_WITH_VERB = {"page": r"\b(web[- ]?based|web ?sites?|web ?apps?|interactive (?:notes|guide|dashboard|study|site)|study site|dashboard|tracker)\b", "steps": r"\b(step[- ]by[- ]step|walk ?through|roadmap|study plan|plan of|action plan)\b", "checklist": r"\b(check ?lists?|to-do|todo|task list)\b",
-                    "table": r"\b(tables?|comparison table)\b", "document": r"\b(one[- ]page(?:r)?|cheat ?sheet)\b"}
+_PLAIN_WITH_VERB = {"table": r"\b(tables?|comparison table)\b"}
 _PLAIN_RE = {k: re.compile(v, re.I) for k, v in _PLAIN_WITH_VERB.items()}
 
 
@@ -77,7 +60,7 @@ _OTHER_ROUTES = {"ask", "note", "highlight", "comment", "define", "search"}
 
 
 _EDIT = re.compile(r"\b(add|remove|delete|change|update|edit|modify|rewrite|shorten|expand|fix|improve|rename|replace|include|redo|rework|restyle|reorder|translate)\b", re.I)
-_REFERS = re.compile(r"\b(it|this|that|these|the (?:artifact|page|quiz|table|checklist|steps|notes|chart|diagram|timeline|slides|cards|flashcards|document|section|site|dashboard|tracker)|section|question|card|row|column)\b", re.I)
+_REFERS = re.compile(r"\b(it|this|that|these|the (?:artifact|quiz|table|timeline|cards|flashcards)|section|question|card|row|column)\b", re.I)
 
 
 def previous_artifact(messages):
@@ -87,8 +70,10 @@ def previous_artifact(messages):
             continue
         found = split_reply(message.get("text") or "")
         if found:
-            kind = (re.search(r"""\btype\s*=\s*["']?(\w+)""", re.search(r"<artifact\b[^>]*>", message.get("text") or "", re.I).group(0)) or [None, "page"])[1].lower()
-            return (kind if kind in KINDS else "page"), found[1], found[2]
+            kind = (re.search(r"""\btype\s*=\s*["']?(\w+)""", re.search(r"<artifact\b[^>]*>", message.get("text") or "", re.I).group(0)) or [None, ""])[1].lower()
+            if kind not in KINDS:      # an artifact of a kind that is no longer made cannot be changed
+                return None
+            return kind, found[1], found[2]
     return None
 
 
@@ -118,7 +103,8 @@ def decide(intent, query, enabled, llm_kind=None, previous_kind=None):
     if previous_kind and re.match(r"\s*change this artifact\b", str(query or ""), re.I):
         return "artifact", previous_kind
     if found["explicit"]:
-        return "artifact", kind or llm_kind or previous_kind or "document"
+        chosen = kind or llm_kind or previous_kind
+        return ("artifact", chosen) if chosen else (intent, None)
     if intent == "mindmap":
         return intent, None
     # "add a quiz section to it": changing the artifact that was just made
@@ -144,66 +130,14 @@ Write maths as LaTeX between dollar signs, like $x^2$. Text may use **bold**, *i
 "cite" is optional. When a passage in the context supports an item, set "cite" to "Exact document title|page number" using the label of that passage; otherwise leave it out."""
 
 _SHAPES = {
-    "checklist": ('{"groups":[{"title":"","items":[{"text":"","note":"","cite":""}]}]}',
-                  "Group the tasks when there are several phases (use one group with an empty title otherwise). Each task is one action, starting with a verb. At most 25 tasks."),
-    "steps": ('{"intro":"","steps":[{"title":"","detail":"","due":"","cite":""}]}',
-              "Steps in the order to do them. Title is the action; detail says how and what counts as done. Put a date or time in \"due\" only when the context gives one. At most 15 steps."),
     "quiz": ('{"questions":[{"q":"","options":["",""],"answer":0,"why":"","cite":""}]}',
              "5 to 10 questions that test understanding of the context. 3 or 4 options each, one correct; \"answer\" is the position of the correct option, starting at 0. \"why\" explains the answer in one sentence."),
     "flashcards": ('{"cards":[{"front":"","back":"","cite":""}]}',
                    "8 to 20 cards: a term, question or prompt on the front; a short answer on the back."),
     "table": ('{"caption":"","columns":[""],"rows":[["",""]]}',
               "Every row has one value per column. Columns are the things being compared; keep cells short. At most 8 columns."),
-    "chart": ('{"kind":"bar","labels":[""],"series":[{"name":"","values":[0]}],"unit":"","caption":""}',
-              "\"kind\" is bar, line or pie. Use ONLY numbers that appear in the context; if there are none, make a table instead. One value per label per series."),
-    "diagram": ('{"kind":"flow","direction":"LR","nodes":[{"id":"a","label":"","detail":"","group":""}],"edges":[{"from":"a","to":"b","label":""}]}',
-                "\"kind\" is flow (a process, with arrows) or mindmap (the first node is the centre, edges join it to its branches). Ids are short and unique. Labels are 1 to 5 words; put the explanation in \"detail\". At most 20 nodes."),
     "timeline": ('{"events":[{"when":"","title":"","detail":"","cite":""}]}',
                  "Events in time order. \"when\" is the date or period exactly as the context gives it."),
-    "document": ('{"sections":[{"heading":"","text":"","cite":""}]}',
-                 "A well organised written document. Each section has a heading and one or more paragraphs (separate paragraphs with a blank line; bullets start with \"- \")."),
-}
-
-_HTML_RULES = """You are making ONE artifact: {label} ({hint}), written as HTML, from the document context below.
-Use only what the context says; do not invent facts or numbers.
-Reply with ONE short plain sentence, then exactly one block:
-<artifact title="A short title" type="{kind}">
-...HTML...
-</artifact>
-Rules for the HTML: plain HTML plus an optional <style> block; no <script>, no forms, no external files or links. Inline <svg> is fine.
-Prefer these ready-made classes (they match the app's look and theme): tk-card, tk-grid (tk-cols-2, tk-cols-3), tk-table, tk-badge (tk-good, tk-warn, tk-bad, tk-info), tk-callout, tk-stat, tk-chips, tk-bar (width set with style="--v:70%").
-{extra}
-Cite sources only as <a class="tk-cite" data-cite="Exact document title|page number">label</a>, and only for passages in the context. Write maths as LaTeX between dollar signs. Keep it under about 1,000 words."""
-
-_PAGE_RULES = """You are building ONE artifact: a complete, self-contained WEB PAGE (HTML, CSS and JavaScript in a single file) that the person will use inside the app, made from the document context below.
-
-Build a real, useful, polished tool, not a text dump. Choose the shape that fits the request:
-- notes or a summary become a navigable study site: a sticky table of contents, collapsible sections, a search box that filters, highlighted key terms, tick-off checklists, and a short quiz at the end;
-- a plan or assignment becomes a tracker with steps, progress and deadlines;
-- numbers become a dashboard with charts and a sortable table;
-- a concept becomes an interactive diagram, a step-through, or a small simulation with sliders;
-- anything else: whatever tool serves it best (a calculator, a glossary, a comparison picker).
-Content comes ONLY from the context. Do not invent facts, numbers, dates or page numbers. Mark anything from general knowledge as such.
-
-Output exactly one block, nothing after it:
-<artifact title="A short title" type="page">
-<!doctype html> ... one complete HTML document ... </html>
-</artifact>
-Start with one short plain sentence before the block. No markdown fences.
-
-Technical rules:
-- All CSS in a <style> block, all JavaScript in one <script> at the end of <body>. Plain JavaScript, no frameworks, no build step. Under about 700 lines.
-- It runs in a sealed frame with NO network: no fetch, XMLHttpRequest, WebSocket, external URLs, web fonts or remote images. Draw with CSS and inline SVG. alert, confirm, prompt, window.open, eval, new Function and document.write do not work.
-- Available libraries (load only if you need them): <script src="lib/d3.min.js"></script> for charts and diagrams. Maths between dollar signs, like $x^2$, is typeset for you.
-- Progress is saved for the person: read the saved object from `tk.state` when the page starts (it may be empty) and call `tk.save(object)` after each change (ticks, answers, notes the person typed). Do not use localStorage.
-- Colours: use the CSS variables the app provides so light and dark both work: --tk-bg, --tk-surface, --tk-sunken, --tk-text, --tk-text-2, --tk-text-3, --tk-border, --tk-primary, --tk-on-primary, --tk-good, --tk-warn, --tk-bad. Set body { background: var(--tk-bg); color: var(--tk-text); font-family: system-ui }.
-- Make it responsive (it may be only 340px wide in a side panel or the full width of a tab), keyboard friendly and readable: real <button>s and <label>s, visible focus, contrast, comfortable spacing, a clear visual hierarchy.
-- Cite the source for every claim taken from the document, as <a class="tk-cite" data-cite="Exact document title|page number">Page N</a>. The visible label is only "Page N" and the attribute is the document title, a bar and the page number. Only cite passages that appear in the context."""
-
-
-_HTML_EXTRA = {
-    "slides": "Make 4 to 10 slides. Each slide is <section class=\"tk-slide\"> holding one <h2> and at most five short points.",
-    "page": "Make it a clear, self-contained page that serves the request.",
 }
 
 
@@ -212,14 +146,9 @@ def prompt_for(kind, doc_title="", previous=None):
 
     `previous` is the artifact being changed, when the person is editing one: (kind, title, body). The reply is then the whole updated artifact.
     """
-    label, hint, live = KINDS.get(kind, KINDS["document"])
-    if kind == "page":
-        text = _PAGE_RULES
-    elif not live:
-        text = _HTML_RULES.format(label=label, hint=hint, kind=kind, extra=_HTML_EXTRA.get(kind, ""))
-    else:
-        shape, notes = _SHAPES[kind]
-        text = _COMMON.format(label=label, hint=hint, kind=kind, shape=shape) + "\n" + notes
+    label, hint, _live = KINDS.get(kind, KINDS["table"])
+    shape, notes = _SHAPES[kind if kind in _SHAPES else "table"]
+    text = _COMMON.format(label=label, hint=hint, kind=kind, shape=shape) + "\n" + notes
     if doc_title:
         text += f'\nThe only document is titled "{doc_title}", so cite as "{doc_title}|page number".'
     if previous:
@@ -280,33 +209,6 @@ def validate(kind, data):
     """A cleaned copy of the data, or ValueError saying what is wrong (the message is fed back to the model to repair it)."""
     if not isinstance(data, dict):
         raise ValueError("The data must be an object.")
-    if kind == "checklist":
-        src = data.get("groups") if isinstance(data.get("groups"), list) else [{"title": "", "items": data.get("items")}]
-        groups = []
-        for g in _items(src, 12):
-            items = []
-            for it in _items(g.get("items") if isinstance(g, dict) else None, 80):
-                if isinstance(it, str):
-                    it = {"text": it}
-                text = _s(it.get("text") or it.get("title")) if isinstance(it, dict) else ""
-                if text:
-                    items.append({"text": text, "note": _s(it.get("note")), "cite": _s(it.get("cite"), 200)})
-            if items:
-                groups.append({"title": _s(g.get("title"), 160), "items": items})
-        if not groups:
-            raise ValueError('Provide "groups", each with "items" that have "text".')
-        return {"groups": groups}
-    if kind == "steps":
-        out = []
-        for s in _items(data.get("steps") or data.get("items"), 80):
-            if isinstance(s, str):
-                s = {"title": s}
-            title = _s(s.get("title") or s.get("text"), 160) if isinstance(s, dict) else ""
-            if title:
-                out.append({"title": title, "detail": _s(s.get("detail"), 6000), "due": _s(s.get("due"), 60), "cite": _s(s.get("cite"), 200)})
-        if not out:
-            raise ValueError('Provide "steps", each with a "title".')
-        return {"intro": _s(data.get("intro")), "steps": out}
     if kind == "quiz":
         out = []
         for q in _items(data.get("questions") or data.get("items"), 40):
@@ -342,60 +244,13 @@ def validate(kind, data):
         if not columns or not rows:
             raise ValueError('Provide "columns" and "rows" (each row a list with one value per column).')
         return {"caption": _s(data.get("caption")), "columns": columns, "rows": rows}
-    if kind == "chart":
-        labels = [_s(x, 60) for x in _items(data.get("labels"), 60)]
-        series = []
-        for s in _items(data.get("series"), 6):
-            if not isinstance(s, dict):
-                continue
-            values = []
-            for v in _items(s.get("values"), 60):
-                try:
-                    values.append(float(v))
-                except (TypeError, ValueError):
-                    values.append(None)
-            if any(v is not None for v in values):
-                series.append({"name": _s(s.get("name"), 60), "values": values})
-        if not series:
-            raise ValueError('Provide "series", each with "values" that are numbers.')
-        kind_name = data.get("kind") if data.get("kind") in ("bar", "line", "pie") else "bar"
-        return {"kind": kind_name, "labels": labels, "series": series, "unit": _s(data.get("unit"), 20), "caption": _s(data.get("caption"))}
-    if kind == "diagram":
-        nodes, seen = [], set()
-        for i, n in enumerate(_items(data.get("nodes"), 60)):
-            if isinstance(n, str):
-                n = {"label": n}
-            if not isinstance(n, dict):
-                continue
-            nid = re.sub(r"[^\w.-]", "", _s(n.get("id"), 40)) or f"n{i + 1}"
-            label = _s(n.get("label") or n.get("title"), 120)
-            if label and nid not in seen:
-                seen.add(nid)
-                nodes.append({"id": nid, "label": label, "detail": _s(n.get("detail"), 400), "group": _s(n.get("group"), 30)})
-        edges = []
-        for e in _items(data.get("edges"), 120):
-            if isinstance(e, dict) and e.get("from") in seen and e.get("to") in seen and e.get("from") != e.get("to"):
-                edges.append({"from": e["from"], "to": e["to"], "label": _s(e.get("label"), 60)})
-        if len(nodes) < 2:
-            raise ValueError('Provide at least two "nodes" (each with "id" and "label") and "edges" that join their ids.')
-        return {"kind": "mindmap" if data.get("kind") == "mindmap" else "flow", "direction": "TB" if data.get("direction") == "TB" else "LR", "nodes": nodes, "edges": edges}
     if kind == "timeline":
         out = [{"when": _s(e.get("when") or e.get("date"), 80), "title": _s(e.get("title"), 160), "detail": _s(e.get("detail")), "cite": _s(e.get("cite"), 200)}
                for e in _items(data.get("events") or data.get("items"), 80) if isinstance(e, dict) and _s(e.get("title"), 160)]
         if not out:
             raise ValueError('Provide "events", each with "when" and "title".')
         return {"events": out}
-    if kind == "document":
-        out = []
-        for s in _items(data.get("sections"), 150):
-            if isinstance(s, str):
-                s = {"text": s}
-            if isinstance(s, dict) and (_s(s.get("text"), 6000) or _s(s.get("heading"))):
-                out.append({"heading": _s(s.get("heading"), 160), "text": _s(s.get("text"), 6000), "cite": _s(s.get("cite"), 200)})
-        if not out:
-            raise ValueError('Provide "sections", each with "heading" and "text".')
-        return {"sections": out}
-    raise ValueError("That kind is written as a page.")
+    raise ValueError("That kind of artifact is not available.")
 
 
 def build_reply(intro, title, kind, spec):
@@ -414,8 +269,6 @@ def finalize(kind, reply, repair=None):
     version. When it still is not usable the person gets the model's words as plain text instead of a broken card.
     """
     reply = str(reply or "")
-    if kind == "page":
-        return _finalize_page(reply)
     if kind not in LIVE:
         return reply
     parts = split_reply(reply)
@@ -434,18 +287,3 @@ def finalize(kind, reply, repair=None):
             break
     # not usable: say what we have as words
     return re.sub(r"</?artifact[^>]*>", "", reply).strip() or "I could not make that. Please try asking again."
-
-
-def _finalize_page(reply):
-    """A web page is kept as written, once it is plainly a page: one block, with real HTML in it and a sensible size."""
-    parts = split_reply(reply)
-    if not parts:
-        return reply.strip() or "I could not make that. Please try asking again."
-    intro, title, body = parts
-    body = re.sub(r"^```(?:html)?\s*", "", body, flags=re.I)
-    body = re.sub(r"\s*```$", "", body)
-    if len(body) < 120 or not re.search(r"<(?:html|body|div|section|main|article|h1|h2|p)\b", body, re.I):
-        return re.sub(r"</?artifact[^>]*>", "", reply).strip() or "I could not make that. Please try asking again."
-    body = body[:180000].replace("</artifact", "<\\/artifact")
-    safe_title = re.sub(r'["<>&\n]', " ", title or "Web page").strip()[:80]
-    return f'{intro.strip() or "Here is your page."}\n<artifact title="{safe_title}" type="page">\n{body}\n</artifact>'

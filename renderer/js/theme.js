@@ -1,5 +1,10 @@
 import { getTheme, setTheme } from "./state.js";
 
+// Lets the stylesheets adapt to the operating system (on macOS the window buttons are at the left of the header).
+if (typeof window !== "undefined" && typeof document !== "undefined" && window.electronAPI?.platform) {
+  document.documentElement.dataset.platform = window.electronAPI.platform;
+}
+
 // One brand palette (see css/tokens.css) in light and dark. The only thing a user can tune is
 // the accent: it drives primary buttons and the active highlight in the navigation.
 export const DEFAULT_ACCENT = "#ffd23f";

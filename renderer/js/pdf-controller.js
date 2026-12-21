@@ -1,5 +1,6 @@
+import { pageHasPhrase, markRanges } from "./highlight-match.js";
+import { readPages } from "./ocr.js";
 import { buildLinkLayer } from "./pdf-links.js";
-import { pageText } from "./page-text.js";
 import { mostVisiblePage, anchorFromScroll, scrollFromAnchor, scaleAfterWheel, createWheelTurner } from "./page-geometry.js";
 
 export function toPdfSource(path) {
@@ -244,26 +245,16 @@ export class PdfController {
   async startIndexing() {
     if (!this.pdfDoc) return;
 
-    const pagesText = [];
     this.onStatus?.("Getting this document ready for questions\u2026");
-
-    for (let i = 1; i <= this.pdfDoc.numPages; i++) {
-      const page = await this.pdfDoc.getPage(i);
-      const content = await page.getTextContent();
-
-      const text = pageText(content);
-
-      pagesText.push({
-        page: i,
-        text
-      });
-    }
+    const pdfId = await window.electronAPI.getPdfId(this.currentPath);
+    // text pages are read from the file; scanned ones are read from their picture when the person has turned that on
+    const read = await readPages(this.pdfDoc, { pdfId, onStatus: (text) => this.onStatus?.(text) });
 
     // send to backend
-    const pdfId = await window.electronAPI.getPdfId(this.currentPath);
     await window.electronAPI.indexPDF({
       path: this.currentPath,
-      pages: pagesText,
+      pages: read.pages,
+      ocrPages: read.ocr,
       pdfId: pdfId,
       storagePath: this.storagePath
     });
@@ -367,179 +358,86 @@ export class PdfController {
     this.jumpToPage(prev);
   }
 
-  async findAndHighlight(action) {
-    if (!this.pdfDoc) return;
+  // Marks a phrase the AI picked. Returns the pages it was found on (empty when the text is not in the PDF), and moves
+  // the reader to the first of them so the person sees the result (jump: false leaves the page where it is).
+  async findAndHighlight(action, { jump = true } = {}) {
+    if (!this.pdfDoc) return [];
 
     const text = typeof action === "string" ? action : String(action?.text || "").trim();
-    if (!text) return;
+    if (!text) return [];
 
     const requestedPage = Number(action?.page);
     const numPages = this.pdfDoc.numPages;
-    const targetPages = new Set();
+    const found = [];
+    const lowerTarget = text.replace(/\s+/g, " ").trim().toLowerCase();
 
-    const lowerTarget = text.toLowerCase();
-
-    // Helper to add highlight to a page's persistentHighlights
+    const textOf = async (p) => {
+      const content = await (await this.pdfDoc.getPage(p)).getTextContent();
+      return content.items.map((i) => String(i.str || "")).join(" ");
+    };
     const addToPage = (p) => {
       if (!this.persistentHighlights.has(p)) this.persistentHighlights.set(p, []);
       const arr = this.persistentHighlights.get(p);
-      if (!arr.some(e => String(e || '').toLowerCase() === lowerTarget)) {
+      if (!arr.some((e) => String(e || "").replace(/\s+/g, " ").trim().toLowerCase() === lowerTarget)) {
         arr.push(text);
         this._saveHighlightsForPage(p); // persist to storage immediately
       }
-      targetPages.add(p);
+      found.push(p);
     };
 
-    // If a requested page is provided and within range, first try that page
-    if (Number.isFinite(requestedPage) && requestedPage >= 1 && requestedPage <= numPages) {
-      const page = await this.pdfDoc.getPage(requestedPage);
-      const content = await page.getTextContent();
-      const pageText = content.items.map(i => String(i.str || '')).join(' ').toLowerCase();
-      if (pageText.includes(lowerTarget)) {
-        addToPage(requestedPage);
-      } else {
-        // fallback: search all pages
-        for (let p = 1; p <= numPages; p += 1) {
-          const pg = await this.pdfDoc.getPage(p);
-          const c = await pg.getTextContent();
-          const t = c.items.map(i => String(i.str || '')).join(' ').toLowerCase();
-          if (t.includes(lowerTarget)) addToPage(p);
-        }
-      }
+    // the page the AI named first; if the phrase is not there, look through the whole document
+    if (Number.isFinite(requestedPage) && requestedPage >= 1 && requestedPage <= numPages && pageHasPhrase(await textOf(requestedPage), text)) {
+      addToPage(requestedPage);
     } else {
-      // No valid page requested: search across all pages
       for (let p = 1; p <= numPages; p += 1) {
-        const pg = await this.pdfDoc.getPage(p);
-        const c = await pg.getTextContent();
-        const t = c.items.map(i => String(i.str || '')).join(' ').toLowerCase();
-        if (t.includes(lowerTarget)) addToPage(p);
+        if (pageHasPhrase(await textOf(p), text)) addToPage(p);
       }
     }
+    if (!found.length) return [];
 
-    // If no page matched, as a last resort add to current page
-    if (targetPages.size === 0) {
-      addToPage(this.pageNum);
-    }
-
-    // Re-apply highlights for visible pages depending on view mode
+    // show it: go to the first page with a mark, then draw the marks on what is on screen
+    const first = found[0];
+    const visible = this.viewMode === "single" ? [this.pageNum] : Array.from(this.multiView?.querySelectorAll(".pdf-page-card") || []).map((c) => Number(c.dataset.page));
+    if (jump && !visible.includes(first)) this.jumpToPage(first);
     try {
-      if (this.viewMode === 'single') {
+      if (this.viewMode === "single") {
         if (this.textLayerDiv) this.applyHighlightsToLayer(this.textLayerDiv, this.pageNum);
-      } else {
-        // For two or scroll mode, find any rendered page cards and refresh their text layers
-        if (this.multiView) {
-          const cards = Array.from(this.multiView.querySelectorAll('.pdf-page-card'));
-          for (const card of cards) {
-            const pageNum = Number(card.dataset.page);
-            const textLayer = card.querySelector('.pdf-page-text-layer');
-            if (textLayer) this.applyHighlightsToLayer(textLayer, pageNum);
-          }
+      } else if (this.multiView) {
+        for (const card of Array.from(this.multiView.querySelectorAll(".pdf-page-card"))) {
+          const textLayer = card.querySelector(".pdf-page-text-layer");
+          if (textLayer) this.applyHighlightsToLayer(textLayer, Number(card.dataset.page));
         }
       }
     } catch (e) {
-      console.warn('Failed to reapply highlights after searching pages', e);
+      console.warn("Failed to reapply highlights after searching pages", e);
     }
+    return found;
   }
 
   applyHighlightsToLayer(textLayer, pageNum) {
     const texts = this.persistentHighlights.get(pageNum);
     if (!texts || texts.length === 0) return;
 
-    const spans = Array.from(textLayer.querySelectorAll("span"));
+    const spans = Array.from(textLayer.querySelectorAll("span")).filter((span) => !span.classList.contains("ai-highlight"));
     if (spans.length === 0) return;
 
+    // start from the plain text every time, so a phrase is never marked twice
     spans.forEach((span) => {
-      if (span.dataset.rawText === undefined) {
-        span.dataset.rawText = span.textContent || "";
-      }
+      if (span.dataset.rawText === undefined) span.dataset.rawText = span.textContent || "";
       span.textContent = span.dataset.rawText;
     });
 
-    // We'll try a windowed span concatenation approach to find exact phrase matches.
-    const maxWindow = 6; // combine up to 6 spans for cross-span matches
-
-    const lowerSpans = spans.map(s => (s.dataset.rawText || "").toLowerCase());
-
-    const markRange = (startIdx, startOff, endIdx, endOff) => {
-      for (let i = startIdx; i <= endIdx; i += 1) {
-        const span = spans[i];
-        const text = span.dataset.rawText || "";
-        const localStart = i === startIdx ? startOff : 0;
-        const localEnd = i === endIdx ? endOff : text.length;
-        const before = escapeHtml(text.slice(0, localStart));
-        const middle = escapeHtml(text.slice(localStart, localEnd));
-        const after = escapeHtml(text.slice(localEnd));
-        span.innerHTML = `${before}<span class="ai-highlight active">${middle}</span>${after}`;
+    const marks = markRanges(spans.map((span) => span.dataset.rawText || ""), texts);
+    for (const [index, ranges] of marks) {
+      const raw = spans[index].dataset.rawText || "";
+      let html = "";
+      let at = 0;
+      for (const [from, to] of ranges) {
+        html += escapeHtml(raw.slice(at, from)) + `<span class="ai-highlight active">${escapeHtml(raw.slice(from, to))}</span>`;
+        at = to;
       }
-    };
-
-    texts.forEach((needle) => {
-      const target = String(needle || "").trim().toLowerCase();
-      if (!target || target.length < 2) return;
-
-      // Try each start span index
-      for (let i = 0; i < lowerSpans.length; i += 1) {
-        let accum = "";
-        for (let w = 0; w < maxWindow && (i + w) < lowerSpans.length; w += 1) {
-          const j = i + w;
-          const part = lowerSpans[j];
-          const sep = accum.length === 0 ? '' : ' ';
-          const combined = accum + sep + part;
-          accum = combined;
-
-          const found = combined.indexOf(target);
-          if (found !== -1) {
-            // Validate word boundaries for better precision when needle is simple word/phrase
-            let ok = true;
-            // If target contains non-word chars (spaces/punctuation), relax boundary checks
-            if (/^[\w\s]+$/.test(target)) {
-              const before = combined.charAt(found - 1) || '';
-              const after = combined.charAt(found + target.length) || '';
-              const isBeforeWord = /\w/.test(before);
-              const isAfterWord = /\w/.test(after);
-              if (isBeforeWord || isAfterWord) ok = false;
-            }
-            if (!ok) {
-              // continue searching within this window by skipping this start
-              continue;
-            }
-            // Determine offsets within spans
-            // Walk to compute character indices in each span
-            let remaining = found;
-            let startIdx = i;
-            let startOff = 0;
-            for (let k = i; k <= j; k += 1) {
-              const len = (lowerSpans[k] || '').length + (k === i ? 0 : 1); // account for single-space join
-              if (remaining < len) {
-                startIdx = k;
-                startOff = (k === i) ? remaining : Math.max(0, remaining - 1);
-                break;
-              }
-              remaining -= len;
-            }
-
-            const endPos = found + target.length;
-            remaining = endPos;
-            let endIdx = i;
-            let endOff = 0;
-            for (let k = i; k <= j; k += 1) {
-              const len = (lowerSpans[k] || '').length + (k === i ? 0 : 1);
-              if (remaining <= len) {
-                endIdx = k;
-                endOff = (k === i) ? remaining : Math.max(0, remaining - 1);
-                break;
-              }
-              remaining -= len;
-            }
-
-            markRange(startIdx, startOff, endIdx, endOff);
-            // after marking, move i forward to avoid nested matches
-            i = j;
-            break;
-          }
-        }
-      }
-    });
+      spans[index].innerHTML = html + escapeHtml(raw.slice(at));
+    }
   }
 
   setScale(rawScale) {

@@ -29,7 +29,7 @@ function iconButton(icon, title, onClick, label = "") {
 
 // ---- KaTeX is loaded once, only when the visual view is first used ------------------------------
 let katexReady = null;
-function loadKatex() {
+export function loadKatex() {
   if (window.katex) return Promise.resolve(window.katex);
   if (katexReady) return katexReady;
   katexReady = new Promise((resolve) => {
@@ -46,7 +46,7 @@ function loadKatex() {
   return katexReady;
 }
 
-function renderMath(target, source, displayMode) {
+export function renderMath(target, source, displayMode) {
   const katex = window.katex;
   if (!katex) { target.textContent = source; return; }
   // KaTeX does not know \label or the align family; show the maths and drop what it cannot draw.

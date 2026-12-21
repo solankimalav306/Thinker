@@ -11,8 +11,13 @@
     "test": "node --test",
     "test:backend": "venv/Scripts/python -m pytest agent-handler/tests -q",
     "dev": "launch.bat",
+    "start:tex": "electron thinkertex-main.js",
+    "build:tex": "electron-builder --win --config electron-builder.thinkertex.json",
+    "build:tex:dir": "electron-builder --win --dir --config electron-builder.thinkertex.json",
     "build": "electron-builder --win",
     "build:dir": "electron-builder --win --dir",
+    "build:mac": "electron-builder --mac",
+    "build:tex:mac": "electron-builder --mac --config electron-builder.thinkertex.json",
     "release": "powershell -ExecutionPolicy Bypass -File build.ps1",
     "release:patch": "powershell -ExecutionPolicy Bypass -File build.ps1 -BumpVersion patch",
     "release:minor": "powershell -ExecutionPolicy Bypass -File build.ps1 -BumpVersion minor",
@@ -40,41 +45,42 @@
     "files": [
       "main.js",
       "preload.js",
+      "platform-paths.js",
+      "app-menu.js",
+      "window-chrome.js",
       "app-storage.js",
       "secrets.js",
       "pdf-annotations.js",
       "database.js",
       "store.js",
       "workspaces.js",
-      "artifacts.js",
-      "artifact-export.js",
-      "remote-server.js",
-      "collab-docs.js",
-      "remote-web/**/*",
-      "tex-log.js",
-      "tex-compile.js",
       "artifact-protocol.js",
-      "tex-service.js",
-      "tex-projects.js",
-      "tex-templates.js",
       "legacy-import.js",
       "external-links.js",
       "llm-handler.js",
       "renderer/**/*",
       "!renderer/sample.pdf",
-      "!renderer/sample2.pdf"
+      "!renderer/sample2.pdf",
+      "!renderer/thinkertex.html",
+      "!renderer/css/thinkertex-app.css",
+      "!renderer/css/tex.css",
+      "!renderer/js/thinkertex-app.js",
+      "!renderer/js/tt-prefs.js",
+      "!renderer/js/tt-themes.js",
+      "!renderer/assets/thinkertex-atom.png",
+      "!renderer/assets/brand/thinkertex-icon-*.png",
+      "!renderer/js/tex-*.js",
+      "!renderer/js/visual-editor.js",
+      "!renderer/vendor/code-editor/**",
+      "!renderer/vendor/guest-editor/**"
     ],
     "extraResources": [
       {
-        "from": "backend.exe",
-        "to": "backend.exe",
+        "from": "backend-bundle",
+        "to": "backend",
         "filter": [
           "**/*"
         ]
-      },
-      {
-        "from": "vendor/tectonic/tectonic.exe",
-        "to": "tectonic/tectonic.exe"
       }
     ],
     "win": {
@@ -87,6 +93,23 @@
         }
       ],
       "icon": "build/icon.ico"
+    },
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg"
+        }
+      ],
+      "icon": "build/icon.icns",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
     },
     "nsis": {
       "oneClick": false,
@@ -119,18 +142,10 @@
     "marked": "^11.1.1",
     "markmap-view": "^0.16.0",
     "mermaid": "^11.14.0",
-    "pdfjs-dist": "^3.11.174",
-    "y-codemirror.next": "^0.3.5",
-    "y-websocket": "^2.1.0"
+    "pdfjs-dist": "^3.11.174"
   },
   "dependencies": {
     "axios": "^1.15.2",
-    "docx": "^9.5.1",
-    "lib0": "^0.2.99",
-    "pdf-lib": "^1.17.1",
-    "pptxgenjs": "^3.12.0",
-    "ws": "^8.18.3",
-    "y-protocols": "^1.0.6",
-    "yjs": "^13.6.27"
+    "pdf-lib": "^1.17.1"
   }
 }

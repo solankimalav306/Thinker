@@ -28,7 +28,7 @@ export function buildTours(ctx) {
       id: "rail",
       target: ".activity-bar",
       title: "Your toolbox",
-      body: "Your tools are here: Reader for PDFs, Thinkspaces to group them, ThinkerTex for writing LaTeX, and Artifacts for tables, charts and slides you keep. The panels for an open PDF (Contents, Notes and the rest) are tabs inside the reader.",
+      body: "Your tools are here: Reader for PDFs, Thinkspaces to read several together, and Help. LaTeX writing is the separate ThinkerTex app. The panels for an open PDF (Contents, Notes and the rest) are tabs inside the reader.",
       placement: "right"
     },
     {
@@ -60,16 +60,16 @@ export function buildTours(ctx) {
     },
     {
       id: "marks",
-      target: "#pen-1",
+      target: "#marks-menu-btn",
       title: "Mark it up",
-      body: "Pens and highlighters draw right on the page. Click a tool, drag, then click it again (or press Esc) to go back to selecting text.",
+      body: "Open this menu for pens and highlighters that draw right on the page. Pick a tool, drag, then pick it again (or press Esc) to go back to selecting text.",
       placement: "bottom"
     },
     {
       id: "sticky",
-      target: "#sticky-note-btn",
+      target: "#marks-menu-btn",
       title: "Sticky notes",
-      body: "Click this, then click the page to drop a note exactly where you need it.",
+      body: "The same menu has the sticky note. Pick it, then click the page to drop a note exactly where you need it.",
       placement: "bottom"
     },
     {

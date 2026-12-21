@@ -26,61 +26,42 @@ export const GUIDES = [
     id: "spaces",
     icon: "fa-layer-group",
     title: "Group your work in a Thinkspace",
-    summary: "Keep related PDFs and writing projects together, for a paper, a course or a case.",
+    summary: "A Thinkspace is the Reader with several PDFs, for a paper, a course or a case. Ask across all of them.",
     steps: [
-      "Click Spaces on the left, then New Thinkspace. Give it a name; click the name any time to change it.",
-      "Choose Add PDFs, or drop PDF files onto the page. Use the arrows to put them in the order you want.",
-      "Open adds a document to the reader. Remove takes it out of the Thinkspace only; the file is never deleted.",
-      "A document can be in several Thinkspaces, and a Thinkspace can have ThinkerTex writing projects too.",
-      "Ask the chat beside the documents anything across all of them. Citations such as [Safety Bulletin, p. 2] are buttons that open that PDF at that page.",
-      "Ask for a table, timeline, flashcards or a study guide and the answer appears as a styled card. Open it larger, copy it, or export it. A dashed reference means it could not be checked against the sources."
+      "Click Spaces on the left, then New Thinkspace. Drop your PDFs on the page, or choose Add PDFs or Open a folder.",
+      "The Reader opens with a strip above the page that lists the PDFs. Click one to read it; the plus adds more, and the cross on a PDF takes it out of the Thinkspace only. The file is never deleted.",
+      "In the chat on the right, switch between This PDF and All PDFs. All PDFs reads every PDF in the Thinkspace together.",
+      "Answers name the PDF and page, such as [Safety Bulletin, p. 2]. Click one and that PDF opens at that page, right there in the Reader.",
+      "Ask for a quiz, flashcards, a table or a timeline and it appears as a card in the chat.",
+      "Instructions for this Thinkspace (under All PDFs) are one note the AI follows in every chat of this Thinkspace. The three dots on the strip rename or delete it, or open its writing project in ThinkerTex."
     ],
-    tip: "Deleting a Thinkspace never deletes your PDFs or your writing."
+    tip: "A PDF can be in several Thinkspaces. Deleting a Thinkspace never deletes your PDFs or your writing."
   },
   {
     id: "artifacts",
     icon: "fa-shapes",
-    title: "Keep tables, charts and slides as Artifacts",
-    summary: "Ask in a chat for a table, chart, timeline, flashcards, slides or a one-page summary, then keep it and take it with you.",
+    title: "Quizzes, flashcards, tables and timelines",
+    summary: "Ask in a chat for a quiz, flashcards, a table or a timeline and it appears right in the chat, ready to use.",
     steps: [
-      "Ask for it by name in the reader chat or in a Thinkspace chat, for example: Make a comparison table, or Make slides from this.",
+      "Ask for it by name in the reader chat or in a Thinkspace chat, for example: Quiz me on this chapter, or Make a comparison table.",
       "The answer appears as a card marked AI-generated. Citations on it open the PDF at that page.",
-      "Press the bookmark on the card to keep it. Kept artifacts live under Artifacts on the left, apart from the chat they came from.",
-      "There you can search, filter by kind, rename, link to a Thinkspace, or delete.",
-      "Press the download icon to export as an HTML page, PDF, PNG image, Word document or PowerPoint. A deck also has a Present button: arrow keys move between slides and Escape ends it."
+      "Answer the quiz, flip the cards, sort the table. Your progress is remembered on this computer.",
+      "Press the wand to ask for a change or to make another kind from it, the copy icon to copy it as text, or Open larger to work in a bigger view."
     ],
-    tip: "Charts and slides are drawn from the document, but check the numbers: a model can still get one wrong."
-  },
-  {
-    id: "share",
-    icon: "fa-share-nodes",
-    title: "Share with people on your network",
-    summary: "Let someone on the same Wi-Fi or office network look at an artifact, or work on a LaTeX project with you, live.",
-    steps: [
-      "Open an artifact in Artifacts, or a project in ThinkerTex, and press Share.",
-      "Choose who can reach it and for how long, then press Start sharing. Windows may ask once about the network: choose Private networks.",
-      "Send them the link. Read out a 6-digit code; they type it in on the page. Both are needed.",
-      "For a project you can tick Let people edit this project with me. You then get two codes: the edit code lets someone change the text files and run a build, the view code lets them only watch.",
-      "Everyone types in the same file at once. You see each other's cursors and names, and your project files on your computer always hold the combined result.",
-      "Guests see only that one project's text files and its PDF, never anything else on your computer. Artifacts can only be looked at.",
-      "Press Stop sharing, or close Thinker, and the link stops working at once. Five wrong codes lock that person out for ten minutes."
-    ],
-    tip: "Give the edit code only to people you trust: what they type is compiled on your computer. The connection is plain HTTP on your local network, not encrypted, so never use it on public Wi-Fi."
+    tip: "A dashed reference means it could not be checked against the sources. Check the numbers: a model can still get one wrong."
   },
   {
     id: "tex",
     icon: "fa-pen-nib",
-    title: "Write LaTeX with ThinkerTex",
-    summary: "Write a paper with a live PDF beside it, in code or in a normal writing view, with an AI that writes and checks LaTeX.",
+    title: "ThinkerTex is its own app",
+    summary: "Writing LaTeX now lives in ThinkerTex, a separate app that opens beside Thinker.",
     steps: [
-      "Click TeX on the left, then New project, and pick a template. Or open a folder or a .tex file you already have.",
-      "The first time, choose Set up now: ThinkerTex downloads the LaTeX packages it needs (about 40 MB). After that it works offline.",
-      "Write in Code, or switch to Visual to edit like a normal document: headings, bold, lists, equations, citations.",
-      "Press Recompile (or Ctrl+Enter) to see the PDF. Turn on Auto to update it a moment after you stop typing.",
-      "Problems appear at the bottom in plain words. Click one to jump to its line, or choose Fix with AI.",
-      "Open Ask ThinkerTex and describe what you want. It tries the change on a copy, compiles it, and shows you the difference. Nothing changes until you press Apply."
+      "Install ThinkerTex from the same place as Thinker. It has its own window, projects list, live PDF preview and writing helper.",
+      "In a Thinkspace, open the three dots on the strip and choose Write about these in ThinkerTex.",
+      "The first time ThinkerTex starts it picks up the project list Thinker had kept. Your project folders were never moved.",
+      "ThinkerTex asks for its own AI model once (the wand button at the top). It does not read Thinker's saved keys."
     ],
-    tip: "A project can live anywhere: on its own, in any folder, or inside a Thinkspace, where the AI can also use that Thinkspace's PDFs."
+    tip: "Your LaTeX projects are ordinary folders, so nothing is lost if you never install ThinkerTex."
   },
   {
     id: "model",
@@ -200,9 +181,6 @@ export const SHORTCUTS = [
   { keys: ["Ctrl", "S"], does: "Save your marks into a new PDF" },
   { keys: ["Ctrl", "W"], does: "Close the current tab (middle-click on a tab works too)" },
   { keys: ["Ctrl", "Tab"], does: "Switch to the next tab" },
-  { keys: ["Ctrl", "Enter"], does: "Compile the LaTeX project (in ThinkerTex)" },
-  { keys: ["Ctrl", "B", "I"], does: "Bold and italic in a LaTeX project" },
-  { keys: ["Ctrl", "/"], does: "Comment or uncomment lines in the LaTeX code view" },
   { keys: ["Tab"], does: "Move between buttons and fields, with a visible focus ring" }
 ];
 
@@ -229,7 +207,7 @@ export const FAQ = [
   },
   {
     q: "Can I open a scanned PDF or a locked one?",
-    a: "Locked PDFs ask for their password, which is never stored. Scanned pages have no text to read yet, so search, chat and selection can't see them; reading and marking up still work."
+    a: "Locked PDFs ask for their password, which is never stored. Scanned pages have no text, so search and chat can't see them until you turn on Read scanned pages in Preferences (AI): either your AI model reads them, or a small offline model on this computer does. Reading and marking up always work."
   },
   {
     q: "How do I start over with the tutorials?",

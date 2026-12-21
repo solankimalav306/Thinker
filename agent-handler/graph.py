@@ -12,9 +12,10 @@ from utils.chunking import split_by_page
 from utils.followup import retrieval_query
 from utils.page_refs import extract_page_refs
 from utils.artifacts import decide as decide_artifact, finalize as finalize_artifact, previous_artifact, schema_hint, source_artifact, KINDS as ARTIFACT_KINDS
-from utils.intents import constrain_intent
+from utils.intents import constrain_intent, classify_intent
 from utils.sources import sources_from_hits
 from utils.wholedoc import wants_whole_document, wants as wants_of
+from utils.highlights import resolve_spans, describe as describe_highlights
 from services import jobs, deepread
 from services.dictionary import dictionary_service
 from duckduckgo_search import DDGS
@@ -165,6 +166,7 @@ class AgentState(TypedDict):
     request_id: str    # the app's id for this request, so a long job can be stopped
     job_id: str        # set when the answer is being made by a background job
     profile_id: str    # which AI profile is answering (for the usage counts)
+    stream: object     # optional callback(text): an answer is sent piece by piece as it is written
 
 # Per-request token accumulator (reset at start of invoke_agent)
 _token_session = {"calls": [], "totals": {"input": 0, "output": 0, "context": 0, "history": 0, "selected_text": 0, "prompt": 0}}
@@ -281,7 +283,7 @@ def build_cache_history_text(cache: dict, max_recent: int = 3) -> str:
 
     return "\n\n".join(parts)
 
-def summarize_cache_conversation(llm, state: dict, cache: dict, force: bool = False) -> str:
+def summarize_cache_conversation(llm, state: dict, cache: dict, force: bool = False, tracked: bool = True) -> str:
     """Summarize unsummarized cache messages into cache['summary']. Returns summary text or empty."""
     unsummarized = get_unsummarized_messages(cache)
     if not force and len(unsummarized) < 5:
@@ -328,7 +330,8 @@ Provide the updated cache in this structure:
 - [Specific answers/conclusions reached]
 """
 
-    response = invoke_llm_tracked(llm, state, prompt, node="cache_summarize")
+    # tracked=False for the background run: it finishes after its request's token totals were already reported
+    response = invoke_llm_tracked(llm, state, prompt, node="cache_summarize") if tracked else llm.invoke(prompt)
     summary_text = reply_text(response).strip()
 
     try:
@@ -346,6 +349,44 @@ Provide the updated cache in this structure:
     cache["messages"] = []  # Clear messages pool once summarized
 
     return summary_text
+
+_summary_lock = threading.Lock()
+_summary_running = set()
+
+
+def summarize_in_background(state: dict, storage_path: str, pdf_id: str):
+    """Fold a long chat into its summary after the answer has been sent, not before it.
+
+    Runs on its own thread. It summarises a copy, then, under a lock, takes the cache as it is by then and replaces only
+    the messages it summarised, so anything said in the meantime is kept.
+    """
+    key = (storage_path, pdf_id)
+
+    def work():
+        try:
+            cache = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
+            count = len(get_unsummarized_messages(cache))
+            if count < 5:
+                return
+            snapshot = json.loads(json.dumps(cache))
+            summarize_cache_conversation(create_llm(state), state, snapshot, tracked=False)
+            with _summary_lock:
+                fresh = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
+                fresh["summary"] = snapshot["summary"]
+                fresh["messages"] = fresh.get("messages", [])[count:]
+                save_knowledge_cache(storage_path, pdf_id, fresh)
+            print(f"[cache_summarize] Summarized {count} messages in the background", flush=True)
+        except Exception as e:
+            print(f"[cache_summarize] Background summary failed: {e}", flush=True)
+        finally:
+            _summary_running.discard(key)
+
+    with _summary_lock:
+        if key in _summary_running:
+            return
+        _summary_running.add(key)
+    threading.Thread(target=work, daemon=True).start()
+
 
 def get_document_beginning(state: AgentState) -> str:
     """Reads the first chunk of metadata to provide document context to the planner."""
@@ -386,17 +427,13 @@ def estimate_input_tokens(llm, state: dict, prompt: str) -> dict:
 
     selected_text = state.get("user_context", "")
 
-    try:
-        context_tokens = llm.get_num_tokens(context)
-        history_tokens = llm.get_num_tokens(history)
-        selected_text_tokens = llm.get_num_tokens(selected_text or "")
-        prompt_tokens = llm.get_num_tokens(prompt)
-    except Exception as e:
-        print(f"Error calculating token counts: {e}", flush=True)
-        context_tokens = len(context) // 4
-        history_tokens = len(history) // 4
-        selected_text_tokens = len(selected_text or "") // 4
-        prompt_tokens = len(prompt) // 4
+    # Local estimate only. llm.get_num_tokens() can be a network call (Gemini count-tokens), and doing it four
+    # times before every answer made each reply wait on extra round trips. The provider's real usage numbers
+    # (extract_provider_usage) replace this estimate whenever the model reports them.
+    context_tokens = len(context) // 4
+    history_tokens = len(history) // 4
+    selected_text_tokens = len(selected_text or "") // 4
+    prompt_tokens = len(prompt) // 4
 
     return {
         "context": context_tokens,
@@ -429,12 +466,11 @@ def extract_output_tokens(llm, response) -> int:
     except Exception:
         pass
 
+    # No usage reported: estimate locally (no network call).
     try:
-        content = reply_text(response)
-        return llm.get_num_tokens(content or "")
+        return len(reply_text(response) or "") // 4
     except Exception:
-        text = reply_text(response)
-        return len(text or "") // 4
+        return 0
 
 def record_token_usage(node: str, input_breakdown: dict, output_tokens: int):
     input_total = sum(input_breakdown.values())
@@ -500,12 +536,8 @@ def reconcile_input(estimate: dict, real_input=None) -> dict:
     }
 
 
-def invoke_llm_tracked(llm, state: dict, prompt: str, node: str = "unknown", messages=None):
-    estimate = print_llm_tokens(llm, state, prompt)
-    if messages is not None:
-        response = llm.invoke(messages)
-    else:
-        response = llm.invoke(prompt)
+def _account_tokens(llm, node: str, estimate: dict, response):
+    """Record what a finished call cost: the provider's own numbers when it gave them, else our estimate."""
     real = extract_provider_usage(response)
     if real:
         input_breakdown = reconcile_input(estimate, real[0])
@@ -516,7 +548,35 @@ def invoke_llm_tracked(llm, state: dict, prompt: str, node: str = "unknown", mes
         output_tokens = extract_output_tokens(llm, response)
     print(f"[tokens] node={node} counted_in={sum(input_breakdown.values())} counted_out={output_tokens} from={'provider' if real else 'estimate'} (the old way would have said {sum(estimate.values())} in)", flush=True)
     record_token_usage(node, input_breakdown, output_tokens)
+
+
+def invoke_llm_tracked(llm, state: dict, prompt: str, node: str = "unknown", messages=None):
+    estimate = print_llm_tokens(llm, state, prompt)
+    if messages is not None:
+        response = llm.invoke(messages)
+    else:
+        response = llm.invoke(prompt)
+    _account_tokens(llm, node, estimate, response)
     return response
+
+
+def stream_llm_tracked(llm, state: dict, prompt: str, on_chunk, node: str = "unknown", messages=None):
+    """Like invoke_llm_tracked, but hands each piece of the answer to on_chunk(text) as it arrives.
+
+    Returns the whole reply as one message, so callers and the token accounting work exactly as before. If on_chunk
+    raises (the person pressed Stop), streaming ends and the exception goes up.
+    """
+    estimate = print_llm_tokens(llm, state, prompt)
+    whole = None
+    for piece in llm.stream(messages if messages is not None else prompt):
+        text = reply_text(piece)
+        if text:
+            on_chunk(text)
+        whole = piece if whole is None else whole + piece
+    if whole is None:
+        whole = AIMessage(content="")
+    _account_tokens(llm, node, estimate, whole)
+    return whole
 
 def supervisor_node(state: AgentState):
     llm = create_llm(state)
@@ -526,10 +586,9 @@ def supervisor_node(state: AgentState):
     cache = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
     append_cache_message(cache, "user", state.get("user_query", ""), state.get("user_context", ""))
 
+    # The chat summary used to be written here, with the answer waiting on it. It now happens after the answer is
+    # sent (see summarize_in_background), so nothing here blocks the reply.
     cache_summary = ""
-    if len(get_unsummarized_messages(cache)) >= 5:
-        cache_summary = summarize_cache_conversation(llm, state, cache) or ""
-        print(f"[supervisor_node] Auto-summarized knowledge cache ({len(cache.get('messages', []))} messages)", flush=True)
 
     save_knowledge_cache(storage_path, pdf_id, cache)
     # Classify intent with an explicit, unambiguous prompt
@@ -557,7 +616,7 @@ Return ONLY the intent label (one of: ask, define, highlight, note, mindmap, sea
         kinds = ", ".join(ARTIFACT_KINDS)
         prompt = prompt.replace(
             "Critical rules:",
-            f'- "artifact"  : The user asks you to MAKE something visual or interactive from the content: a checklist or to-do list, steps or a plan, a quiz, flashcards, a table, a chart, a diagram, a timeline, slides, a report document or a web page. Answer as artifact:<kind> where <kind> is one of: {kinds}.\n\nCritical rules:',
+            f'- "artifact"  : The user asks you to MAKE something visual or interactive from the content: a quiz, flashcards, a table or a timeline. Answer as artifact:<kind> where <kind> is one of: {kinds}.\n\nCritical rules:',
         ).replace("mindmap, search, comment). No other text.", "mindmap, search, comment, artifact:<kind>). No other text.")
     
     # Construct multi-modal content if parts are present
@@ -572,9 +631,15 @@ Return ONLY the intent label (one of: ask, define, highlight, note, mindmap, sea
                     }
                 })
     
-    response = invoke_llm_tracked(llm, state, prompt, node="supervisor", messages=[HumanMessage(content=content)])
-    raw_intent = reply_text(response).strip().lower()
-    print(f"[supervisor_node] Raw intent from LLM: '{raw_intent}'", flush=True)
+    # The words usually make the route clear; only ask the model when they do not (saves a whole round trip).
+    ruled = classify_intent(state.get("user_query", ""), bool(state.get("artifacts")))
+    if ruled:
+        raw_intent = ruled
+        print(f"[supervisor_node] Intent from rules (no model call): '{raw_intent}'", flush=True)
+    else:
+        response = invoke_llm_tracked(llm, state, prompt, node="supervisor", messages=[HumanMessage(content=content)])
+        raw_intent = reply_text(response).strip().lower()
+        print(f"[supervisor_node] Raw intent from LLM: '{raw_intent}'", flush=True)
     
     # Strict exact-word matching (avoids substring false-positives)
     VALID_INTENTS = ["ask", "define", "highlight", "note", "mindmap", "search", "comment"]
@@ -710,13 +775,17 @@ def ask_node(state: AgentState):
                     }
                 })
     
-    response = invoke_llm_tracked(llm, state, prompt, node="ask", messages=[HumanMessage(content=content)])
+    on_chunk = state.get("stream")
+    if on_chunk:
+        response = stream_llm_tracked(llm, state, prompt, on_chunk, node="ask", messages=[HumanMessage(content=content)])
+    else:
+        response = invoke_llm_tracked(llm, state, prompt, node="ask", messages=[HumanMessage(content=content)])
     return {"response_text": reply_text(response)}
 
 def artifact_node(state: AgentState):
     """Make the artifact that was asked for: its own instructions, its own checks, one repair at most."""
     llm = create_llm(state)
-    kind = state.get("artifact_kind") or "document"
+    kind = state.get("artifact_kind") or "table"
     context = "\n".join(state["rag_chunks"])
 
     cache = normalize_knowledge_cache(load_knowledge_cache(state.get("storage_path"), cache_id(state)))
@@ -779,7 +848,6 @@ def deep_node(state: AgentState):
     snapshot = dict(state)
     docs = [d for d in (state.get("docs") or []) if isinstance(d, dict) and d.get("pdfId")] or [{"pdfId": state.get("pdf_id", ""), "title": state.get("doc_title") or "Document"}]
     want = wants_of(state.get("user_query", ""))
-    as_artifact = bool(state.get("artifacts"))
     profile_id = str(state.get("profile_id") or "default")
 
     def work(job):
@@ -792,7 +860,7 @@ def deep_node(state: AgentState):
             return reply_text(invoke_llm_tracked(llm, snapshot, prompt, node=node, messages=[HumanMessage(content=[{"type": "text", "text": prompt}])]))
 
         documents = [{"title": d.get("title") or "Document", "pdfId": d["pdfId"], "chunks": deepread.passages_of(state.get("storage_path", ""), d["pdfId"])} for d in docs]
-        out = deepread.run(documents, state.get("user_query", ""), want, call, job, as_artifact=as_artifact)
+        out = deepread.run(documents, state.get("user_query", ""), want, call, job)
         final = {"intent": "deep", "response_text": out["text"], "rag_hits": out["sources"], "cache_summary": ""}
         # the chat's memory keeps a short note, not the whole document
         try:
@@ -828,6 +896,7 @@ def highlight_node(state: AgentState):
     - "text" must be exact, concise, and not paraphrased.
     - "page" must be the PAGE value of the snippet the phrase came from.
     - Avoid duplicates.
+    - If none of the snippets contain what the user asks to highlight, return [] (an empty list). Never pick unrelated text.
     - Do not include markdown or explanation.
     
     Query: {state['user_query']}
@@ -835,41 +904,25 @@ def highlight_node(state: AgentState):
     """
     
     response = invoke_llm_tracked(llm, state, prompt, node="highlight")
+    spans = []
     try:
         content = reply_text(response).strip()
         if "```json" in content:
             content = content.split("```json")[1].split("```")[0].strip()
         parsed = json.loads(content)
-        highlights = []
         if isinstance(parsed, list):
             for item in parsed:
-                if isinstance(item, dict):
-                    text = str(item.get("text", "")).strip()
-                    page = item.get("page")
-                    if text:
-                        highlights.append({"type": "highlight", "text": text, "page": page})
-                elif isinstance(item, str):
-                    text = item.strip()
-                    if text:
-                        highlights.append({"type": "highlight", "text": text})
+                if isinstance(item, dict) and str(item.get("text", "")).strip():
+                    spans.append({"text": str(item.get("text", "")).strip(), "page": item.get("page")})
+                elif isinstance(item, str) and item.strip():
+                    spans.append({"text": item.strip(), "page": None})
     except Exception:
-        highlights = []
+        spans = []
 
-    if not highlights:
-        fallback = []
-        for hit in rag_hits[:3]:
-            txt = re.sub(r"\s+", " ", str(hit.get("text", ""))).strip()
-            if not txt:
-                continue
-            fallback.append({
-                "type": "highlight",
-                "text": txt[:90],
-                "page": hit.get("page")
-            })
-        highlights = fallback
-        
+    # only text that is really in the document can be drawn: check each span, snap a paraphrase to its real sentence
+    highlights = resolve_spans(spans, rag_hits[:8])
     return {
-        "response_text": f"I've highlighted {len(highlights)} key passages with page-level precision.",
+        "response_text": describe_highlights(highlights),
         "actions": highlights
     }
 
@@ -1481,7 +1534,7 @@ workflow.add_edge("comment", END)
 # Compile the graph
 app = workflow.compile()
 
-def invoke_agent(query_data: dict):
+def invoke_agent(query_data: dict, on_chunk=None):
     reset_token_session()
 
     # Resolve provider info from nested profile or flat keys
@@ -1520,6 +1573,7 @@ def invoke_agent(query_data: dict):
         "request_id": str(query_data.get("requestId") or ""),
         "job_id": "",
         "profile_id": profile_id,
+        "stream": on_chunk,
     }
 
     print(f"[invoke_agent] Provider: format={api_format}, url={api_url or '(default)'}, model={model}", flush=True)
@@ -1535,6 +1589,8 @@ def invoke_agent(query_data: dict):
         cache = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
         append_cache_message(cache, "assistant", final_state["response_text"])
         save_knowledge_cache(storage_path, pdf_id, cache)
+        if len(get_unsummarized_messages(cache)) >= 5:
+            summarize_in_background(initial_state, storage_path, pdf_id)
 
     token_data = get_token_session()
     return {

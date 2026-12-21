@@ -2,7 +2,7 @@
 #  Thinker - Master Build Script
 #  Usage:
 #    .\build.ps1                     # full build (backend + installer)
-#    .\build.ps1 -SkipBackend        # skip PyInstaller, reuse existing backend.exe
+#    .\build.ps1 -SkipBackend        # skip PyInstaller, reuse the existing backend-bundle folder
 #    .\build.ps1 -BumpVersion minor  # bump version in package.json before building
 # ============================================================
 
@@ -70,13 +70,13 @@ if ($BumpVersion -ne '') {
     Write-OK "Using version $currentVer"
 }
 
-# -- 2. Compile Python backend -> backend.exe ---------------------------------
+# -- 2. Compile Python backend -> backend-bundle\ (one-dir) -------------------
 if ($SkipBackend) {
     Write-Step "2" "Backend compilation skipped (-SkipBackend flag)"
-    if (-not (Test-Path (Join-Path $RootDir "backend.exe"))) {
-        Write-Fail "backend.exe not found. Remove -SkipBackend or run a full build first."
+    if (-not (Test-Path (Join-Path $RootDir "backend-bundle\backend.exe"))) {
+        Write-Fail "backend-bundle\backend.exe not found. Remove -SkipBackend or run a full build first."
     }
-    Write-OK "Reusing existing backend.exe"
+    Write-OK "Reusing existing backend-bundle"
 } else {
     Write-Step "2" "Compiling Python backend with PyInstaller..."
 
@@ -96,11 +96,13 @@ if ($SkipBackend) {
 
     $buildDir = Join-Path $RootDir "build-pyi"   # never "build\": that folder holds the app icon
     $distDir  = Join-Path $RootDir "dist"
-    $rootExe  = Join-Path $RootDir "backend.exe"
+    $bundleDir = Join-Path $RootDir "backend-bundle"   # the finished backend: backend.exe plus its files, one folder
 
     Write-Host "      Cleaning PyInstaller work directory..." -ForegroundColor Gray
     if (Test-Path $buildDir) { Remove-Item $buildDir -Recurse -Force }
-    if (Test-Path $rootExe)  { Remove-Item $rootExe  -Force }
+    if (Test-Path $bundleDir) { Remove-Item $bundleDir -Recurse -Force }
+    $oldExe = Join-Path $RootDir "backend.exe"          # the old one-file build, if it is still around
+    if (Test-Path $oldExe) { Remove-Item $oldExe -Force }
 
     # PyInstaller 6.x does not always pre-create its own work subdirectory,
     # causing a FileNotFoundError when writing base_library.zip. Create it first.
@@ -111,25 +113,17 @@ if ($SkipBackend) {
     & $venvPyInstaller backend.spec --noconfirm --workpath $buildDir
     if ($LASTEXITCODE -ne 0) { Write-Fail "PyInstaller failed. Check errors above." }
 
-    # One-file mode -> dist\backend.exe
-    # One-dir  mode -> dist\backend\backend.exe  (not supported, must use one-file)
-    $specDist1 = Join-Path $distDir "backend.exe"
-    $specDist2 = Join-Path $distDir "backend\backend.exe"
-
-    if (Test-Path $specDist1) {
-        Move-Item $specDist1 $rootExe -Force
-    } elseif (Test-Path $specDist2) {
-        Write-Fail "PyInstaller ran in one-dir mode. backend.spec must use one-file mode (no COLLECT block)."
-    } else {
-        Write-Fail "backend.exe not found after PyInstaller. Check backend.spec."
+    # One-dir mode -> dist\backend\backend.exe plus its files; the whole folder is shipped
+    $specDist = Join-Path $distDir "backend"
+    if (-not (Test-Path (Join-Path $specDist "backend.exe"))) {
+        Write-Fail "dist\backend\backend.exe not found after PyInstaller. backend.spec must be one-dir (with a COLLECT block)."
     }
+    Move-Item $specDist $bundleDir -Force
 
-    Write-OK "backend.exe compiled and placed in project root"
+    Write-OK "backend compiled to backend-bundle\"
 
     # Clean PyInstaller work dirs; leave dist/ for electron-builder output
     if (Test-Path $buildDir) { Remove-Item $buildDir -Recurse -Force }
-    $pyiSub = Join-Path $distDir "backend"
-    if (Test-Path $pyiSub) { Remove-Item $pyiSub -Recurse -Force }
     Write-OK "PyInstaller work directories cleaned"
 
     Set-Location $RootDir

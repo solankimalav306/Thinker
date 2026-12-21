@@ -1,0 +1,2 @@
+# shell scripts must keep Unix line endings or they fail on a Mac (carriage return: command not found)
+*.sh text eol=lf

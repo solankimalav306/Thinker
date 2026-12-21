@@ -22,8 +22,6 @@
   <link rel="stylesheet" href="css/overlays.css" />
   <link rel="stylesheet" href="css/help.css" />
   <link rel="stylesheet" href="css/spaces.css" />
-  <link rel="stylesheet" href="css/artifacts.css" />
-  <link rel="stylesheet" href="css/tex.css" />
   <link rel="stylesheet" href="css/pdf.css" />
   <link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.min.css" />
   <script src="vendor/d3/d3.min.js"></script>
@@ -45,8 +43,6 @@
       <div class="rail-divider"></div>
       <button class="activity-btn" id="nav-reader" title="Reader: read, mark up and ask about a PDF" aria-label="Reader"><i class="fa-solid fa-book-open"></i><span>Reader</span></button>
       <button class="activity-btn" id="nav-spaces" title="Thinkspaces: PDFs and writing projects together" aria-label="Thinkspaces"><i class="fa-solid fa-layer-group"></i><span>Spaces</span></button>
-      <button class="activity-btn" id="nav-tex" title="ThinkerTex: write LaTeX with a live preview" aria-label="ThinkerTex"><i class="fa-solid fa-pen-nib"></i><span>TeX</span></button>
-      <button class="activity-btn" id="nav-artifacts" title="Artifacts: your saved tables, charts, slides and documents" aria-label="Artifacts"><i class="fa-solid fa-shapes"></i><span>Artifacts</span></button>
       <div class="rail-spacer"></div>
       <button class="activity-btn" id="nav-help" title="Help and tutorials" aria-label="Help"><i class="fa-regular fa-circle-question"></i><span>Help</span></button>
       <button class="activity-btn" id="nav-settings" title="Settings" aria-label="Settings"><i class="fa-solid fa-gear"></i><span>Settings</span></button>
@@ -74,18 +70,22 @@
           </div>
 
           <div class="tool-group">
-            <button class="btn icon-btn tool-btn" id="pen-1" title="Black pen"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn icon-btn tool-btn" id="pen-2" title="Red pen"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn icon-btn tool-btn" id="pen-3" title="Blue pen"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn icon-btn tool-btn" id="highlighter-1" title="Yellow highlighter"><i class="fa-solid fa-highlighter"></i></button>
-            <button class="btn icon-btn tool-btn" id="highlighter-2" title="Green highlighter"><i class="fa-solid fa-highlighter"></i></button>
-            <button class="btn icon-btn tool-btn" id="eraser-btn" title="Eraser"><i class="fa-solid fa-eraser"></i></button>
-            <button class="btn icon-btn tool-btn" id="sticky-note-btn" title="Add sticky note (click on the page)"><i class="fa-solid fa-note-sticky"></i></button>
-            <button class="btn icon-btn" id="screenshot-btn" title="Capture part of the page"><i class="fa-solid fa-camera"></i></button>
+            <button class="btn icon-btn menu-trigger" id="marks-menu-btn" aria-haspopup="true" aria-expanded="false" title="Mark up: pens, highlighters, eraser, sticky notes and screenshots"><i class="fa-solid fa-pen"></i><i class="fa-solid fa-caret-down caret"></i></button>
+            <div class="toolbar-menu" id="marks-menu" role="menu" hidden>
+              <button class="btn icon-btn tool-btn" id="pen-1" title="Black pen"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn icon-btn tool-btn" id="pen-2" title="Red pen"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn icon-btn tool-btn" id="pen-3" title="Blue pen"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn icon-btn tool-btn" id="highlighter-1" title="Yellow highlighter"><i class="fa-solid fa-highlighter"></i></button>
+              <button class="btn icon-btn tool-btn" id="highlighter-2" title="Green highlighter"><i class="fa-solid fa-highlighter"></i></button>
+              <button class="btn icon-btn tool-btn" id="eraser-btn" title="Eraser"><i class="fa-solid fa-eraser"></i></button>
+              <button class="btn icon-btn tool-btn" id="sticky-note-btn" title="Add sticky note (click on the page)"><i class="fa-solid fa-note-sticky"></i></button>
+              <button class="btn icon-btn" id="screenshot-btn" title="Capture part of the page"><i class="fa-solid fa-camera"></i></button>
+            </div>
           </div>
 
           <div class="tool-group">
-            <div class="view-mode-group" role="group" aria-label="Page layout">
+            <button class="btn icon-btn menu-trigger" id="layout-menu-btn" aria-haspopup="true" aria-expanded="false" title="Page layout: single page, two pages or continuous scroll"><i class="fa-regular fa-file"></i><i class="fa-solid fa-caret-down caret"></i></button>
+            <div class="toolbar-menu" id="layout-menu" role="group" aria-label="Page layout" hidden>
               <button class="btn mode-btn active" id="mode-single" title="Single page"><i class="fa-regular fa-file"></i></button>
               <button class="btn mode-btn" id="mode-two" title="Two pages"><i class="fa-solid fa-book-open"></i></button>
               <button class="btn mode-btn" id="mode-scroll" title="Continuous scroll"><i class="fa-solid fa-scroll"></i></button>
@@ -95,6 +95,8 @@
           </div>
         </div>
       </header>
+
+      <div class="space-strip off" id="space-strip" hidden aria-label="This Thinkspace"></div>
 
       <section class="control-strip" id="control-strip" style="display: none;">
         <div id="pen-controls" class="tool-controls">
@@ -308,16 +310,8 @@
         </div>
       </section>
 
-      <section class="tex-screen" id="tex-screen">
-        <div id="tex-root"></div>
-      </section>
-
       <section class="spaces-screen" id="spaces-screen">
         <div id="spaces-content"></div>
-      </section>
-
-      <section class="artifacts-screen" id="artifacts-screen">
-        <div id="artifacts-content"></div>
       </section>
 
       <section class="help-screen" id="help-screen">
@@ -453,8 +447,13 @@
             <button id="chat-close-btn" class="btn icon-btn" title="Close chat"><i class="fa-solid fa-xmark"></i></button>
           </div>
         </div>
+        <div class="chat-scope" id="chat-scope" role="group" aria-label="What the chat reads" hidden>
+          <button type="button" class="chat-scope-btn active" id="chat-scope-pdf" aria-pressed="true">This PDF</button>
+          <button type="button" class="chat-scope-btn" id="chat-scope-space" aria-pressed="false">All PDFs</button>
+        </div>
         <div class="conversation-bar" id="conversation-bar"></div>
       </div>
+      <div class="sc-root-host" id="space-chat-root"></div>
       <div class="chat-list" id="chat-list" hidden></div>
 
       <div class="chat-history" id="chat-history"></div>
