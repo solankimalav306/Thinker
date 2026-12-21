@@ -12,7 +12,7 @@ from utils.chunking import split_by_page
 from utils.followup import retrieval_query
 from utils.page_refs import extract_page_refs
 from utils.artifacts import decide as decide_artifact, finalize as finalize_artifact, previous_artifact, schema_hint, source_artifact, KINDS as ARTIFACT_KINDS
-from utils.intents import constrain_intent
+from utils.intents import constrain_intent, classify_intent
 from utils.sources import sources_from_hits
 from utils.wholedoc import wants_whole_document, wants as wants_of
 from services import jobs, deepread
@@ -281,7 +281,7 @@ def build_cache_history_text(cache: dict, max_recent: int = 3) -> str:
 
     return "\n\n".join(parts)
 
-def summarize_cache_conversation(llm, state: dict, cache: dict, force: bool = False) -> str:
+def summarize_cache_conversation(llm, state: dict, cache: dict, force: bool = False, tracked: bool = True) -> str:
     """Summarize unsummarized cache messages into cache['summary']. Returns summary text or empty."""
     unsummarized = get_unsummarized_messages(cache)
     if not force and len(unsummarized) < 5:
@@ -328,7 +328,8 @@ Provide the updated cache in this structure:
 - [Specific answers/conclusions reached]
 """
 
-    response = invoke_llm_tracked(llm, state, prompt, node="cache_summarize")
+    # tracked=False for the background run: it finishes after its request's token totals were already reported
+    response = invoke_llm_tracked(llm, state, prompt, node="cache_summarize") if tracked else llm.invoke(prompt)
     summary_text = reply_text(response).strip()
 
     try:
@@ -346,6 +347,44 @@ Provide the updated cache in this structure:
     cache["messages"] = []  # Clear messages pool once summarized
 
     return summary_text
+
+_summary_lock = threading.Lock()
+_summary_running = set()
+
+
+def summarize_in_background(state: dict, storage_path: str, pdf_id: str):
+    """Fold a long chat into its summary after the answer has been sent, not before it.
+
+    Runs on its own thread. It summarises a copy, then, under a lock, takes the cache as it is by then and replaces only
+    the messages it summarised, so anything said in the meantime is kept.
+    """
+    key = (storage_path, pdf_id)
+
+    def work():
+        try:
+            cache = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
+            count = len(get_unsummarized_messages(cache))
+            if count < 5:
+                return
+            snapshot = json.loads(json.dumps(cache))
+            summarize_cache_conversation(create_llm(state), state, snapshot, tracked=False)
+            with _summary_lock:
+                fresh = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
+                fresh["summary"] = snapshot["summary"]
+                fresh["messages"] = fresh.get("messages", [])[count:]
+                save_knowledge_cache(storage_path, pdf_id, fresh)
+            print(f"[cache_summarize] Summarized {count} messages in the background", flush=True)
+        except Exception as e:
+            print(f"[cache_summarize] Background summary failed: {e}", flush=True)
+        finally:
+            _summary_running.discard(key)
+
+    with _summary_lock:
+        if key in _summary_running:
+            return
+        _summary_running.add(key)
+    threading.Thread(target=work, daemon=True).start()
+
 
 def get_document_beginning(state: AgentState) -> str:
     """Reads the first chunk of metadata to provide document context to the planner."""
@@ -521,10 +560,9 @@ def supervisor_node(state: AgentState):
     cache = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
     append_cache_message(cache, "user", state.get("user_query", ""), state.get("user_context", ""))
 
+    # The chat summary used to be written here, with the answer waiting on it. It now happens after the answer is
+    # sent (see summarize_in_background), so nothing here blocks the reply.
     cache_summary = ""
-    if len(get_unsummarized_messages(cache)) >= 5:
-        cache_summary = summarize_cache_conversation(llm, state, cache) or ""
-        print(f"[supervisor_node] Auto-summarized knowledge cache ({len(cache.get('messages', []))} messages)", flush=True)
 
     save_knowledge_cache(storage_path, pdf_id, cache)
     # Classify intent with an explicit, unambiguous prompt
@@ -567,9 +605,15 @@ Return ONLY the intent label (one of: ask, define, highlight, note, mindmap, sea
                     }
                 })
     
-    response = invoke_llm_tracked(llm, state, prompt, node="supervisor", messages=[HumanMessage(content=content)])
-    raw_intent = reply_text(response).strip().lower()
-    print(f"[supervisor_node] Raw intent from LLM: '{raw_intent}'", flush=True)
+    # The words usually make the route clear; only ask the model when they do not (saves a whole round trip).
+    ruled = classify_intent(state.get("user_query", ""), bool(state.get("artifacts")))
+    if ruled:
+        raw_intent = ruled
+        print(f"[supervisor_node] Intent from rules (no model call): '{raw_intent}'", flush=True)
+    else:
+        response = invoke_llm_tracked(llm, state, prompt, node="supervisor", messages=[HumanMessage(content=content)])
+        raw_intent = reply_text(response).strip().lower()
+        print(f"[supervisor_node] Raw intent from LLM: '{raw_intent}'", flush=True)
     
     # Strict exact-word matching (avoids substring false-positives)
     VALID_INTENTS = ["ask", "define", "highlight", "note", "mindmap", "search", "comment"]
@@ -1530,6 +1574,8 @@ def invoke_agent(query_data: dict):
         cache = normalize_knowledge_cache(load_knowledge_cache(storage_path, pdf_id))
         append_cache_message(cache, "assistant", final_state["response_text"])
         save_knowledge_cache(storage_path, pdf_id, cache)
+        if len(get_unsummarized_messages(cache)) >= 5:
+            summarize_in_background(initial_state, storage_path, pdf_id)
 
     token_data = get_token_session()
     return {
