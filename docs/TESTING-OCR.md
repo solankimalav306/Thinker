@@ -49,3 +49,11 @@ Steps (start the app with `npm start`):
 ## 3. What to look at in the backend log
 
 `[tokens]` lines are not printed for OCR. A failed page shows "OCR failed: ..." once, after one retry.
+
+## 4. Already checked on 2026-12-21 (offline reader, real model)
+
+OCRia-nano 1.5.2 was downloaded (about 60 MB, to `%LOCALAPPDATA%\liteparse\models\ocria-nano`) and run through
+`services/ocr.py` on the three sample pages, as 1400 px JPEGs, the way the app sends them. All the facts above were read
+correctly, including the noisy page 3 and the table on page 2. Time per page: about 1 to 2 s on this PC (the first call
+loads the models). A second call for the same page came from the kept copy. The AI model (Gemini) path has not been run
+against a real key yet.
