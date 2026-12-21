@@ -72,18 +72,22 @@
           </div>
 
           <div class="tool-group">
-            <button class="btn icon-btn tool-btn" id="pen-1" title="Black pen"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn icon-btn tool-btn" id="pen-2" title="Red pen"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn icon-btn tool-btn" id="pen-3" title="Blue pen"><i class="fa-solid fa-pen"></i></button>
-            <button class="btn icon-btn tool-btn" id="highlighter-1" title="Yellow highlighter"><i class="fa-solid fa-highlighter"></i></button>
-            <button class="btn icon-btn tool-btn" id="highlighter-2" title="Green highlighter"><i class="fa-solid fa-highlighter"></i></button>
-            <button class="btn icon-btn tool-btn" id="eraser-btn" title="Eraser"><i class="fa-solid fa-eraser"></i></button>
-            <button class="btn icon-btn tool-btn" id="sticky-note-btn" title="Add sticky note (click on the page)"><i class="fa-solid fa-note-sticky"></i></button>
-            <button class="btn icon-btn" id="screenshot-btn" title="Capture part of the page"><i class="fa-solid fa-camera"></i></button>
+            <button class="btn icon-btn menu-trigger" id="marks-menu-btn" aria-haspopup="true" aria-expanded="false" title="Mark up: pens, highlighters, eraser, sticky notes and screenshots"><i class="fa-solid fa-pen"></i><i class="fa-solid fa-caret-down caret"></i></button>
+            <div class="toolbar-menu" id="marks-menu" role="menu" hidden>
+              <button class="btn icon-btn tool-btn" id="pen-1" title="Black pen"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn icon-btn tool-btn" id="pen-2" title="Red pen"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn icon-btn tool-btn" id="pen-3" title="Blue pen"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn icon-btn tool-btn" id="highlighter-1" title="Yellow highlighter"><i class="fa-solid fa-highlighter"></i></button>
+              <button class="btn icon-btn tool-btn" id="highlighter-2" title="Green highlighter"><i class="fa-solid fa-highlighter"></i></button>
+              <button class="btn icon-btn tool-btn" id="eraser-btn" title="Eraser"><i class="fa-solid fa-eraser"></i></button>
+              <button class="btn icon-btn tool-btn" id="sticky-note-btn" title="Add sticky note (click on the page)"><i class="fa-solid fa-note-sticky"></i></button>
+              <button class="btn icon-btn" id="screenshot-btn" title="Capture part of the page"><i class="fa-solid fa-camera"></i></button>
+            </div>
           </div>
 
           <div class="tool-group">
-            <div class="view-mode-group" role="group" aria-label="Page layout">
+            <button class="btn icon-btn menu-trigger" id="layout-menu-btn" aria-haspopup="true" aria-expanded="false" title="Page layout: single page, two pages or continuous scroll"><i class="fa-regular fa-file"></i><i class="fa-solid fa-caret-down caret"></i></button>
+            <div class="toolbar-menu" id="layout-menu" role="group" aria-label="Page layout" hidden>
               <button class="btn mode-btn active" id="mode-single" title="Single page"><i class="fa-regular fa-file"></i></button>
               <button class="btn mode-btn" id="mode-two" title="Two pages"><i class="fa-solid fa-book-open"></i></button>
               <button class="btn mode-btn" id="mode-scroll" title="Continuous scroll"><i class="fa-solid fa-scroll"></i></button>

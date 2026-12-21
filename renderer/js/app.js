@@ -46,6 +46,7 @@ import { HistoryController } from "./history-controller.js";
 import { FindController } from "./find-controller.js";
 import { refreshTokenDashboard, setUsagePeriod } from "./token-usage.js";
 import { configureOcr } from "./ocr.js";
+import { initToolbarMenus } from "./toolbar-menus.js";
 
 const elements = {
   appShell: document.querySelector(".app-shell"),
@@ -1766,6 +1767,7 @@ async function boot() {
   elements.zoomOutBtn.addEventListener("click", () => pdf.setScale((parseFloat(elements.zoomInput.value) || 150) / 100 - 0.1));
   elements.zoomInput.addEventListener("change", () => pdf.setScaleFromInput(elements.zoomInput.value));
 
+  initToolbarMenus();
   elements.modeSingleBtn.addEventListener("click", () => pdf.setViewMode("single"));
   elements.modeTwoBtn.addEventListener("click", () => pdf.setViewMode("two"));
   elements.modeScrollBtn.addEventListener("click", () => pdf.setViewMode("scroll"));

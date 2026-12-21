@@ -325,6 +325,41 @@
   color: var(--on-primary) !important;
 }
 
+/* Drop-down menus in the toolbar (Mark up, Page layout) */
+.menu-trigger {
+  width: auto;
+  gap: 4px;
+  padding: 0 var(--space-2);
+}
+
+.menu-trigger .caret {
+  font-size: 0.65rem;
+  opacity: 0.7;
+}
+
+.menu-trigger.active {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.toolbar-menu {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  max-width: 172px;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-2, 0 6px 24px rgba(0, 0, 0, 0.18));
+}
+
+.toolbar-menu[hidden] {
+  display: none;
+}
+
 #save-annotations-btn {
   margin-left: var(--space-2);
 }
@@ -332,18 +367,6 @@
 /* Toolbar adapts to the space it actually has (not the window). */
 @container (max-width: 1060px) {
   .fit-select {
-    display: none;
-  }
-}
-
-@container (max-width: 960px) {
-  #screenshot-btn {
-    display: none;
-  }
-}
-
-@container (max-width: 860px) {
-  .view-mode-group {
     display: none;
   }
 }
