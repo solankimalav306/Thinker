@@ -64,7 +64,10 @@
     "renderer/assets/brand/thinkertex-icon-256.png",
     "renderer/assets/brand/thinkertex-icon-512.png",
     "renderer/assets/logo.png",
-    "renderer/assets/thinkertex-atom.png"
+    "renderer/assets/thinkertex-atom.png",
+    "tex-zip.js",
+    "tex-overleaf.js",
+    "renderer/js/tt-prefs.js"
   ],
   "extraResources": [
     {

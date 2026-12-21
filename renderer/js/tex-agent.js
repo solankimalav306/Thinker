@@ -30,6 +30,7 @@ export function createTexAgent(root, deps) {
   let busy = false;
   let cancelled = false;
   let useSources = false;
+  let connect = null; // the "connect a model" prompt in the welcome box
 
   root.textContent = "";
   root.classList.add("ta-root");
@@ -85,6 +86,12 @@ export function createTexAgent(root, deps) {
     const box = el("div", "ta-welcome");
     box.append(el("h3", "", "What shall we write?"),
       el("p", "", "I can write sections, tables and equations, rewrite what you select, and fix compile errors. I try my changes on a copy first, so you only see ones that compile. Nothing changes in your files until you press Apply."));
+    // with no model yet, the way forward is right here instead of a dead end
+    connect = el("div", "ta-connect");
+    connect.append(el("p", "", "Ask AI needs a model first. A Gemini key takes a minute."),
+      btn("Connect an AI model", "btn primary", "fa-plug", () => window.dispatchEvent(new CustomEvent("tt-open-settings", { detail: { section: "ai" } }))));
+    connect.hidden = Boolean(profile());
+    box.append(connect);
     messages.append(box);
   }
 
@@ -317,8 +324,13 @@ export function createTexAgent(root, deps) {
   welcome();
   refreshHeader();
 
+  // saving a model in Settings updates this panel at once
+  const onModel = () => { refreshHeader(); if (connect) connect.hidden = Boolean(profile()); };
+  window.addEventListener("tt-model-changed", onModel);
+
   return {
     focus() { refreshHeader(); input.focus(); },
-    fixErrors() { run("Fix the compiler errors.", "fix"); }
+    fixErrors() { run("Fix the compiler errors.", "fix"); },
+    dispose() { window.removeEventListener("tt-model-changed", onModel); }
   };
 }

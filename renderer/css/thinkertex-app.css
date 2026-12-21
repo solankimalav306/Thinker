@@ -90,3 +90,331 @@ body {
   --t-size: 17px;
   color: var(--text);
 }
+
+/* ---------- The studio: files | Ask AI | code | preview ---------- */
+.tex-studio {
+  --tex-ask-width: 360px;
+  --tex-right-width: 40%;
+}
+
+.tex-side[hidden],
+.tex-ask[hidden],
+.tex-right[hidden],
+.tex-resizer[hidden] {
+  display: none;
+}
+
+.tex-ask {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: var(--tex-ask-width);
+  min-width: 280px;
+  min-height: 0;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.tex-edit {
+  min-width: 220px;
+}
+
+.tex-views {
+  margin-left: var(--space-2);
+}
+
+.tex-code .cm-editor.cm-editor {
+  font-size: var(--tt-editor-size, 14px);
+}
+
+.tex-hint {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: var(--text-sm);
+}
+
+@media (max-width: 860px) {
+  .tex-ask {
+    width: auto;
+    min-height: 260px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* ---------- Tabs: the project list, then one tab per open project ---------- */
+.tt-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tt-tabs {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 6px var(--space-3) 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+  scrollbar-width: none;
+}
+
+.tt-tab {
+  display: flex;
+  align-items: center;
+  min-width: 120px;
+  max-width: 230px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  color: var(--text-2);
+}
+
+.tt-tab:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.tt-tab.active {
+  margin-bottom: -1px;
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: inset 0 2px 0 var(--primary);
+  color: var(--text);
+}
+
+.tt-tab-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 4px 8px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.tt-tab.active .tt-tab-main {
+  font-weight: 650;
+}
+
+.tt-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tt-tab-close,
+.tt-tab-new {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 6px 0 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+}
+
+.tt-tab-close:hover,
+.tt-tab-new:hover {
+  background: color-mix(in srgb, var(--text) 14%, transparent);
+  color: var(--text);
+}
+
+.tt-tab-new {
+  align-self: center;
+  margin: 0 0 4px 4px;
+}
+
+.tt-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tt-pane[hidden] {
+  display: none;
+}
+
+/* ---------- Settings ---------- */
+.tt-settings {
+  flex-direction: row;
+  gap: 0;
+  width: min(760px, calc(100vw - 32px));
+  height: min(540px, calc(100vh - 48px));
+  padding: 0;
+  overflow: hidden;
+}
+
+.tt-settings-nav {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 190px;
+  padding: var(--space-4) var(--space-2);
+  border-right: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+}
+
+.tt-settings-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tt-settings-link:hover {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  color: var(--text);
+}
+
+.tt-settings-link.active {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--text);
+  font-weight: 650;
+}
+
+.tt-settings-link i {
+  width: 16px;
+  text-align: center;
+}
+
+.tt-settings-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-5);
+}
+
+.tt-settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--space-1);
+}
+
+.tt-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.tt-section > * {
+  max-width: 100%;
+}
+
+.tt-field {
+  align-self: stretch;
+}
+
+.tt-field small,
+.tt-check small {
+  color: var(--text-3);
+  font-weight: 400;
+}
+
+.tt-dialog .tt-check {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-3);
+  font-weight: 400;
+}
+
+.tt-check span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tt-check strong {
+  font-weight: 600;
+}
+
+.tt-check input {
+  margin-top: 3px;
+}
+
+.tt-range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.tt-range input {
+  flex: 1;
+}
+
+.tt-range-value {
+  min-width: 48px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tt-note {
+  line-height: 1.5;
+}
+
+/* the preview's toolbar must fit a narrower pane: a small zoom box, page text that never wraps */
+.tex-preview-bar .tex-zoom {
+  flex: none;
+  width: 58px;
+}
+
+.tex-preview-bar .page-info {
+  flex: none;
+  white-space: nowrap;
+}
+
+.ta-connect {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.ta-connect p {
+  margin: 0;
+}
+
+.tex-home {
+  width: min(1040px, 100%);
+}
+
+/* in a narrower window the chat and the preview give way, so the code keeps a usable width */
+.tex-ask {
+  max-width: 32vw;
+}
+
+.tex-right {
+  max-width: 46vw;
+}
+
+.tex-preview-bar .fit-select {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 110px;
+}

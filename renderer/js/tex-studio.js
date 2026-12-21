@@ -1,6 +1,7 @@
 // ThinkerTex: the project list and the studio (files, editor, compile, live preview, problems).
 // The code editor is CodeMirror (bundled); the visual editor and the agent plug in from their own modules.
 import { PdfController } from "./pdf-controller.js";
+import { getPrefs, setPref } from "./tt-prefs.js";
 
 const BS = String.fromCharCode(92);
 
@@ -55,7 +56,7 @@ export function outlineOf(text) {
 }
 
 export function createTexStudio(deps) {
-  const { container, api = window.electronAPI, setStatus, go, getSpaces, onItem = () => {} } = deps;
+  const { container, api = window.electronAPI, setStatus, go, getSpaces, onItem = () => {}, openInTab = null, onOpenFailed = null, onOpened = () => {}, tabbed = false } = deps;
   const tex = api.tex;
 
   const state = {
@@ -66,9 +67,9 @@ export function createTexStudio(deps) {
     path: null,
     buffers: new Map(), // path -> { text, saved }
     collapsed: new Set(), // folders shown closed in the file list
-    rightShow: { preview: true, agent: false },
+    show: { files: true, ask: true, preview: true }, // which panes are open; the code is always there
     mode: "code",
-    auto: true,
+    auto: getPrefs().autoCompile,
     problems: [],
     log: "",
     compiling: false,
@@ -86,6 +87,14 @@ export function createTexStudio(deps) {
   let stopProgress = null;
 
   const currentBuffer = () => state.buffers.get(state.path);
+
+  // In the tabbed app a project opens in its own tab; on its own it opens in this view.
+  function launch(id) {
+    if (openInTab) { openInTab(id); return Promise.resolve(); }
+    return openProject(id);
+  }
+  const onPrefs = () => applyPrefs();
+  window.addEventListener("tt-prefs", onPrefs);
 
   // ================================================================================== home
   async function showHome() {
@@ -109,7 +118,9 @@ export function createTexStudio(deps) {
     actions.append(
       btn("New project", "btn primary lg", "fa-plus", () => showNewProject()),
       btn("Open a folder", "btn lg", "fa-folder-open", () => openExisting("folder")),
-      btn("Open a .tex file", "btn lg", "fa-file-lines", () => openExisting("file"))
+      btn("Open a .tex file", "btn lg", "fa-file-lines", () => openExisting("file")),
+      btn("Import from Overleaf", "btn lg", "fa-cloud-arrow-down", () => showOverleafImport()),
+      btn("Open a .zip", "btn lg", "fa-file-zipper", () => importZip())
     );
     page.append(actions);
 
@@ -143,7 +154,7 @@ export function createTexStudio(deps) {
       icon.append(el("i", "fa-solid fa-pen-nib"));
       const text = el("span", "space-row-text");
       text.append(el("strong", "", project.name), el("small", "", project.missing ? "Folder not found: " + project.rootPath : project.rootPath));
-      const open = btn("Open", "btn", "fa-pen-to-square", () => openProject(project.id), `Open ${project.name}`);
+      const open = btn("Open", "btn", "fa-pen-to-square", () => launch(project.id), `Open ${project.name}`);
       open.disabled = project.missing;
       const forget = btn("", "btn icon-btn", "fa-xmark", async () => {
         await call(tex.forget(project.id));
@@ -204,7 +215,7 @@ export function createTexStudio(deps) {
       try {
         const project = await call(tex.create({ name: name.value.trim() || "Untitled paper", template: chosen, workspaceId: targetSpace }));
         setStatus("Project created.");
-        await openProject(project.id);
+        await launch(project.id);
       } catch (error) {
         setStatus(error.message);
         create.disabled = false;
@@ -220,10 +231,57 @@ export function createTexStudio(deps) {
   async function openExisting(kind) {
     try {
       const project = await call(kind === "folder" ? tex.openFolder() : tex.openFile());
-      if (project) await openProject(project.id);
+      if (project) await launch(project.id);
     } catch (error) {
       setStatus(error.message);
     }
+  }
+
+  async function importZip() {
+    try {
+      setStatus("Choose the .zip you downloaded from Overleaf (Menu, then Download, then Source).");
+      const project = await call(tex.importZip());
+      if (project) { setStatus(`Imported ${project.name}.`); await launch(project.id); }
+    } catch (error) {
+      setStatus(error.message);
+    }
+  }
+
+  // Paste an Overleaf link; a small window opens on Overleaf so the person signs in themselves, and the
+  // project's source zip is taken from there. The app never sees the password.
+  async function showOverleafImport() {
+    if (state.view !== "home" || !dom.newPanel || !container.contains(dom.newPanel)) await showHome();
+    const panel = dom.newPanel;
+    panel.hidden = false;
+    panel.textContent = "";
+    panel.append(el("h3", "", "Import from Overleaf"));
+    panel.append(el("p", "tex-hint", "Paste the link of your project (it looks like overleaf.com/project/…). A window opens on Overleaf where you sign in; ThinkerTex then downloads the project's source and opens it here as its own copy. Your Overleaf project is not changed."));
+    const link = el("input", "tex-name-input");
+    link.type = "url";
+    link.placeholder = "https://www.overleaf.com/project/…";
+    link.setAttribute("aria-label", "Overleaf project link");
+    panel.append(link);
+    const note = el("p", "tex-hint", "");
+    panel.append(note);
+    const actions = el("div", "tex-new-actions");
+    const go2 = btn("Import", "btn primary", "fa-cloud-arrow-down", async () => {
+      const value = link.value.trim();
+      if (!value) { link.focus(); return; }
+      go2.disabled = true;
+      note.textContent = "Waiting for Overleaf. Sign in in the window that opened; it closes by itself when the project has been downloaded.";
+      try {
+        const project = await call(tex.importOverleaf(value));
+        if (project) { setStatus(`Imported ${project.name} from Overleaf.`); panel.hidden = true; await launch(project.id); }
+        else note.textContent = "Cancelled. Nothing was imported.";
+      } catch (error) {
+        note.textContent = error.message;
+      }
+      go2.disabled = false;
+    });
+    actions.append(go2, btn("Cancel", "btn", "", () => { panel.hidden = true; }));
+    panel.append(actions);
+    link.focus();
+    link.addEventListener("keydown", (e) => { if (e.key === "Enter") go2.click(); if (e.key === "Escape") panel.hidden = true; });
   }
 
   // ================================================================================== engine
@@ -298,6 +356,7 @@ export function createTexStudio(deps) {
       state.view = "studio";
       go();
       onItem({ kind: "tex", id: state.project.id, title: state.project.name });
+      onOpened(state.project);
       buildStudioDom();
       renderTree();
       await openFile(state.project.mainFile || "main.tex");
@@ -305,20 +364,21 @@ export function createTexStudio(deps) {
       loadExistingPdf();
     } catch (error) {
       setStatus(error.message);
-      showHome();
+      if (onOpenFailed) onOpenFailed(error); else showHome();
     }
   }
 
   function buildStudioDom() {
     container.textContent = "";
     dom = {};
+    initialViews();
     const studio = el("div", "tex-studio");
     dom.studio = studio;
 
     // ---- top bar
     const bar = el("div", "tex-bar");
     const left = el("div", "tex-bar-group");
-    left.append(btn("Projects", "btn tex-back", "fa-chevron-left", () => showHome(), "Back to your projects"));
+    if (!tabbed) left.append(btn("Projects", "btn tex-back", "fa-chevron-left", () => showHome(), "Back to your projects"));
     dom.title = el("span", "tex-title", state.project.name);
     left.append(dom.title);
     if (state.spaces.length) {
@@ -332,7 +392,14 @@ export function createTexStudio(deps) {
     dom.modeVisual = btn("Visual", "tex-seg", "fa-feather-pointed", () => setMode("visual"), "Edit like a normal document");
     const seg = el("div", "tex-segment");
     seg.append(dom.modeCode, dom.modeVisual);
-    mid.append(seg);
+    const views = el("div", "tex-segment tex-views");
+    dom.viewBtns = {
+      files: btn("Files", "tex-seg", "fa-folder-tree", () => toggleView("files"), "Show or hide the file list"),
+      ask: btn("Ask AI", "tex-seg", "fa-wand-magic-sparkles", () => toggleView("ask"), "Show or hide the AI helper"),
+      preview: btn("Preview", "tex-seg", "fa-file-pdf", () => toggleView("preview"), "Show or hide the PDF preview")
+    };
+    views.append(...Object.values(dom.viewBtns));
+    mid.append(seg, views);
 
     const right = el("div", "tex-bar-group");
     dom.compileBtn = btn("Recompile", "btn primary", "fa-play", () => compile({ manual: true }), "Compile (Ctrl+Enter)");
@@ -342,12 +409,11 @@ export function createTexStudio(deps) {
     dom.autoBox = el("input");
     dom.autoBox.type = "checkbox";
     dom.autoBox.checked = state.auto;
-    dom.autoBox.addEventListener("change", () => { state.auto = dom.autoBox.checked; });
+    dom.autoBox.addEventListener("change", () => { state.auto = dom.autoBox.checked; setPref("autoCompile", state.auto); });
     autoLabel.append(dom.autoBox, document.createTextNode(" Auto"));
     autoLabel.title = "Compile a moment after you stop typing";
     dom.exportBtn = btn("", "btn icon-btn", "fa-download", exportPdf, "Download the PDF");
-    dom.agentBtn = btn("Ask AI", "btn", "fa-wand-magic-sparkles", () => showRightTab("agent"), "Ask ThinkerTex to write, edit or fix");
-    right.append(dom.status, autoLabel, dom.compileBtn, dom.exportBtn, dom.agentBtn);
+    right.append(dom.status, autoLabel, dom.compileBtn, dom.exportBtn);
     bar.append(left, mid, right);
 
     dom.studioBanner = el("div", "tex-banner-slot");
@@ -356,6 +422,7 @@ export function createTexStudio(deps) {
     const body = el("div", "tex-body");
 
     const side = el("aside", "tex-side");
+    dom.side = side;
     const sideHead = el("div", "tex-side-head");
     sideHead.append(el("strong", "", "Files"),
       btn("", "btn icon-btn", "fa-file-circle-plus", () => addFile(), "New file"),
@@ -376,36 +443,23 @@ export function createTexStudio(deps) {
     dom.cursor = el("div", "tex-cursor", "");
     edit.append(dom.tabs, dom.codeMount, dom.visualMount, dom.cursor);
 
-    const rightPane = el("section", "tex-right");
-    const tabs = el("div", "tex-right-tabs");
-    // Preview and Ask can both be open at once (Preview above, Ask below); each button shows or hides its own panel
-    dom.tabPreview = btn("Preview", "tex-tab active", "fa-file-pdf", () => toggleRight("preview"), "Show or hide the PDF preview");
-    dom.tabAgent = btn("Ask ThinkerTex", "tex-tab", "fa-wand-magic-sparkles", () => toggleRight("agent"), "Show or hide the assistant beside the preview");
-    tabs.append(dom.tabPreview, dom.tabAgent);
-    dom.previewMount = el("div", "tex-preview");
+    // Ask AI sits beside the code and the preview, so you watch the answer land in both.
+    const ask = el("section", "tex-ask");
+    dom.ask = ask;
     dom.agentMount = el("div", "tex-agent");
-    dom.agentMount.hidden = true;
-    dom.rightSplit = el("div", "tex-vresizer");
-    dom.rightSplit.setAttribute("role", "separator");
-    dom.rightSplit.setAttribute("aria-orientation", "horizontal");
-    dom.rightSplit.hidden = true;
-    dom.rightSplit.addEventListener("mousedown", (event) => {
-      event.preventDefault();
-      const startY = event.clientY;
-      const startHeight = dom.agentMount.getBoundingClientRect().height;
-      const total = rightPane.getBoundingClientRect().height;
-      const move = (e) => {
-        const next = Math.max(160, Math.min(startHeight + (startY - e.clientY), total - 160));
-        dom.studio.style.setProperty("--tex-agent-height", `${Math.round(next)}px`);
-      };
-      const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); document.body.style.userSelect = ""; };
-      document.body.style.userSelect = "none";
-      document.addEventListener("mousemove", move);
-      document.addEventListener("mouseup", up);
-    });
-    rightPane.append(tabs, dom.previewMount, dom.rightSplit, dom.agentMount);
+    ask.append(dom.agentMount);
 
-    body.append(side, makeResizer("--tex-side-width", side, false), edit, makeResizer("--tex-right-width", rightPane, true), rightPane);
+    const rightPane = el("section", "tex-right");
+    dom.right = rightPane;
+    dom.previewMount = el("div", "tex-preview");
+    rightPane.append(dom.previewMount);
+
+    dom.resizers = {
+      side: makeResizer("--tex-side-width", side, false),
+      ask: makeResizer("--tex-ask-width", ask, false),
+      right: makeResizer("--tex-right-width", rightPane, true)
+    };
+    body.append(side, dom.resizers.side, ask, dom.resizers.ask, edit, dom.resizers.right, rightPane);
 
     // ---- problems strip
     const problems = el("section", "tex-problems");
@@ -427,6 +481,8 @@ export function createTexStudio(deps) {
     studio.append(bar, dom.studioBanner, body, problems);
     container.append(studio);
 
+    applyViews();
+    applyPrefs();
     mountEditors();
     mountPreview();
     mountAgent();
@@ -666,6 +722,7 @@ export function createTexStudio(deps) {
     });
     code.reset(currentBuffer()?.text || "");
     applyProblemsToEditor();
+    applyPrefs();
   }
 
   function onText(text, from) {
@@ -996,36 +1053,75 @@ export function createTexStudio(deps) {
     renderTabs();
   }
 
+  // ---- which panes are open: files, Ask AI, preview (the code is always there)
+  function initialViews() {
+    const saved = getPrefs().view || {};
+    state.show = {
+      files: typeof saved.files === "boolean" ? saved.files : window.innerWidth >= 1500,
+      ask: typeof saved.ask === "boolean" ? saved.ask : true,
+      preview: typeof saved.preview === "boolean" ? saved.preview : true
+    };
+  }
+
+  function applyViews() {
+    const { files, ask, preview: pv } = state.show;
+    dom.side.hidden = !files;
+    dom.resizers.side.hidden = !files;
+    dom.ask.hidden = !ask;
+    dom.resizers.ask.hidden = !ask;
+    dom.right.hidden = !pv;
+    dom.resizers.right.hidden = !pv;
+    for (const key of Object.keys(dom.viewBtns)) {
+      dom.viewBtns[key].classList.toggle("active", Boolean(state.show[key]));
+      dom.viewBtns[key].setAttribute("aria-pressed", String(Boolean(state.show[key])));
+    }
+    if (pv) requestAnimationFrame(refitPreview);
+  }
+
+  function toggleView(which) {
+    state.show[which] = !state.show[which];
+    applyViews();
+    setPref("view", { ...state.show });
+    if (which === "ask" && state.show.ask) agent?.focus?.();
+  }
+
+  // opens the Ask panel (never closes it) and puts the cursor there
+  function openAsk() {
+    if (!state.show.ask) { state.show.ask = true; applyViews(); setPref("view", { ...state.show }); }
+    agent?.focus?.();
+  }
+
+  // a preview that was hidden or resized needs to fit its new width
+  function refitPreview() {
+    try { if (preview?.controller?.hasDocument?.() && dom.right && !dom.right.hidden) preview.controller.fitToWidth(); } catch { /* the next compile redraws it anyway */ }
+  }
+
+  function applyPrefs() {
+    const prefs = getPrefs();
+    if (dom.studio) dom.studio.style.setProperty("--tt-editor-size", `${prefs.fontSize}px`);
+    code?.setWrap?.(prefs.wrap);
+    if (dom.autoBox && dom.autoBox.checked !== prefs.autoCompile) { dom.autoBox.checked = prefs.autoCompile; }
+    state.auto = prefs.autoCompile;
+  }
+
   function fixWithAi() {
-    showRightTab("agent");
+    openAsk();
     agent?.fixErrors?.();
   }
 
-  // opens a panel (never closes one) and puts the cursor there
-  function showRightTab(which) {
-    state.rightShow[which === "agent" ? "agent" : "preview"] = true;
-    applyRight();
-    if (which === "agent") agent?.focus?.();
+  // The shell calls this when this tab comes to the front again.
+  function onShown() {
+    requestAnimationFrame(refitPreview);
+    if (state.view === "studio") code?.focus?.();
   }
 
-  // the buttons above the right-hand side show or hide their own panel; one always stays open
-  function toggleRight(which) {
-    const key = which === "agent" ? "agent" : "preview";
-    const other = key === "agent" ? "preview" : "agent";
-    if (state.rightShow[key] && !state.rightShow[other]) state.rightShow[other] = true;
-    else state.rightShow[key] = !state.rightShow[key];
-    applyRight();
-    if (state.rightShow.agent && key === "agent") agent?.focus?.();
-  }
-
-  function applyRight() {
-    const { preview, agent: ask } = state.rightShow;
-    dom.previewMount.hidden = !preview;
-    dom.agentMount.hidden = !ask;
-    dom.rightSplit.hidden = !(preview && ask);
-    dom.agentMount.classList.toggle("stacked", preview && ask);
-    dom.tabPreview.classList.toggle("active", preview);
-    dom.tabAgent.classList.toggle("active", ask);
+  async function destroy() {
+    window.removeEventListener("tt-prefs", onPrefs);
+    agent?.dispose?.();
+    stopProgress?.();
+    try { await flushAll(); } catch { /* closing anyway */ }
+    try { if (state.project) await call(tex.cancel(state.project.id)); } catch { /* nothing running */ }
+    container.textContent = "";
   }
 
   return {
@@ -1036,6 +1132,9 @@ export function createTexStudio(deps) {
       showHome();
     },
     openProject,
+    refreshList: () => (dom.projectList && container.contains(dom.projectList) ? renderProjectList() : null),
+    onShown,
+    destroy,
     showNewProject,
     newProjectIn: (workspaceId) => showNewProject(workspaceId),
     flush: flushAll,
