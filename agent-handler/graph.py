@@ -386,17 +386,13 @@ def estimate_input_tokens(llm, state: dict, prompt: str) -> dict:
 
     selected_text = state.get("user_context", "")
 
-    try:
-        context_tokens = llm.get_num_tokens(context)
-        history_tokens = llm.get_num_tokens(history)
-        selected_text_tokens = llm.get_num_tokens(selected_text or "")
-        prompt_tokens = llm.get_num_tokens(prompt)
-    except Exception as e:
-        print(f"Error calculating token counts: {e}", flush=True)
-        context_tokens = len(context) // 4
-        history_tokens = len(history) // 4
-        selected_text_tokens = len(selected_text or "") // 4
-        prompt_tokens = len(prompt) // 4
+    # Local estimate only. llm.get_num_tokens() can be a network call (Gemini count-tokens), and doing it four
+    # times before every answer made each reply wait on extra round trips. The provider's real usage numbers
+    # (extract_provider_usage) replace this estimate whenever the model reports them.
+    context_tokens = len(context) // 4
+    history_tokens = len(history) // 4
+    selected_text_tokens = len(selected_text or "") // 4
+    prompt_tokens = len(prompt) // 4
 
     return {
         "context": context_tokens,
@@ -429,12 +425,11 @@ def extract_output_tokens(llm, response) -> int:
     except Exception:
         pass
 
+    # No usage reported: estimate locally (no network call).
     try:
-        content = reply_text(response)
-        return llm.get_num_tokens(content or "")
+        return len(reply_text(response) or "") // 4
     except Exception:
-        text = reply_text(response)
-        return len(text or "") // 4
+        return 0
 
 def record_token_usage(node: str, input_breakdown: dict, output_tokens: int):
     input_total = sum(input_breakdown.values())
