@@ -61,10 +61,10 @@
     "renderer/vendor/fontawesome/**/*",
     "renderer/vendor/fonts/**/*",
     "renderer/vendor/code-editor/**/*",
-    "renderer/assets/thinkertex-logo.png",
     "renderer/assets/brand/thinkertex-icon-256.png",
     "renderer/assets/brand/thinkertex-icon-512.png",
-    "renderer/assets/logo.png"
+    "renderer/assets/logo.png",
+    "renderer/assets/thinkertex-atom.png"
   ],
   "extraResources": [
     {

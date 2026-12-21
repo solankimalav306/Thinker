@@ -65,18 +65,28 @@ body {
   gap: var(--space-2);
 }
 
-/* The ThinkerTex mark: the Thinker T with an atom beside it, so the two apps are easy to tell apart. */
-.tt-mark {
-  display: inline-block;
+/* The ThinkerTex mark: the Thinker T with a faint atom behind it, so the two apps are easy to tell apart. */
+.tt-brand {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   flex: none;
-  width: var(--t-size, 24px);
-  aspect-ratio: 770 / 520;
-  background: currentColor;
-  -webkit-mask: url("../assets/thinkertex-logo.png") center / contain no-repeat;
-  mask: url("../assets/thinkertex-logo.png") center / contain no-repeat;
 }
 
-.custom-title-bar .tt-mark {
-  --t-size: 40px;
+.tt-atom {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  opacity: 0.55;
+  -webkit-mask: url("../assets/thinkertex-atom.png") center / contain no-repeat;
+  mask: url("../assets/thinkertex-atom.png") center / contain no-repeat;
+}
+
+.tt-brand .brand-t {
+  position: relative;
+  --t-size: 17px;
   color: var(--text);
 }
