@@ -2,7 +2,6 @@
 // A card opens the artifact in the same sealed frame the chat uses; citations still open the PDF at that page.
 import { timeAgo } from "./chat-groups.js";
 import { createArtifactView } from "./artifact-view.js";
-import { openShareDialog } from "./remote-share.js";
 
 // the kinds and how they look come from the one list in artifact-spec.js
 const TYPES = () => globalThis.TKSpec?.TYPES || {};
@@ -179,7 +178,7 @@ export function createArtifactsLibrary({ container, api = window.electronAPI, op
       setStatus("Deleted.");
       showList();
     }, "Delete this artifact");
-    bar.append(name, where, button("Share", "btn", "fa-share-nodes", () => openShareDialog({ kind: "artifact", id: item.id, title: item.title, api, setStatus }), "Share this on your network"), del);
+    bar.append(name, where, del);
 
     const docs = (space?.documents || []).map((d) => ({ ...d, title: d.title.replace(/\.pdf$/i, "") }));
     const view = createArtifactView({
