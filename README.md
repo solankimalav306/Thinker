@@ -1,181 +1,150 @@
-# Thinker - AI-Powered PDF Reader
+# Thinker: an AI-assisted PDF reader
 
-Thinker is a premium, AI-powered PDF reading and annotation desktop app built with Electron. It combines a sophisticated multi-tab reading experience with deep Gemini AI integration, letting you have real conversations with your documents - complete with source citations, AI insights, and clickable page references.
+Thinker is a desktop app (Electron, with a local Python backend) for reading PDFs and asking questions about them. You read in a normal PDF viewer, and chat with an AI model about the document, the page or a passage you selected. Every answer points at the pages it came from, and a click jumps there.
 
-> **📸 Screenshot Placeholder - Home Screen**
-![Home Screen](screenshots/home.png)
+It ships as two apps:
 
----
+- **Thinker**: the reader and the AI chat.
+- **ThinkerTex**: a separate LaTeX writing studio with a live PDF preview and an AI that writes and compiles for you. It has its own installer, data and AI key, and Thinker can open it with a link.
 
-## 🌟 Features Overview
-
-### 📖 Advanced PDF Reading
-
-- **Multi-Tab Support** - Open multiple PDFs simultaneously and switch between them in an instant with the tab bar.
-- **Three View Modes** - Single Page, Two-Page Spread, and Continuous Scroll for every reading style.
-- **Smart Navigation** - Interactive Table of Contents (Outline) and Thumbnail sidebar for jumping directly to any page.
-- **Precision Zoom** - Granular custom zoom levels with `Fit: Auto`, `Fit: Width`, and `Fit: Actual` presets.
-- **High-Accuracy Text Selection** - Re-engineered text layer with mathematical baseline alignment for pixel-perfect, theme-matched selection highlights that scale correctly with every zoom level.
-
-> **📸 Screenshot Placeholder - PDF Reader View**
-![PDF Reader View](screenshots/s1.png)
----
-
-### 🤖 AI-Powered Chat (RAG)
-
-Thinker uses a **Retrieval-Augmented Generation (RAG)** pipeline - your PDF is embedded locally, and only the most relevant chunks are sent to the AI per query, keeping responses accurate and token-efficient.
-
-#### Dual Chat Modes
-
-| Mode | Behaviour |
-|---|---|
-| **Auto** | AI can combine document context with its own external knowledge for richer, analytical answers. |
-| **Document Only** | AI is strictly restricted to the content found in the PDF - no hallucinations. |
-
-#### Smart Source Attribution
-
-Every AI response is **visually classified** so you always know exactly where information came from:
-
-- 🧠 **AI Insights header** - appears at the top of a response when the AI has used external knowledge or reasoning.
-- 📄 **Document Only header** - confirms the response is sourced entirely from the PDF.
-- **`Page X` chips** - inline, clickable teal chips that instantly jump the PDF viewer to the exact referenced page.
-- **✨ AI Knowledge chips** - inline purple gradient chips marking sentences generated from the AI's own external knowledge, not the document.
-
-> **📸 Screenshot Placeholder - Chat with Citation Tags**
-![Chat with Citation Tags](screenshots/s2.png)
-
-#### Other Chat Features
-
-- **Context-Aware RAG** - Top 3 most relevant document chunks are retrieved per query and injected as context.
-- **Conversation History** - Last 6 turns of history are summarized and sent with each request to maintain coherent multi-turn dialogues.
-- **Typing Indicator** - An animated three-dot loader shows while the AI is generating a response.
-- **Persistent Chat History** - All conversations are stored per-PDF in `.jsonl` format and reloaded when you reopen the document.
-- **Image Attachment** - Attach a screenshot or image to your message for visual context.
-- **Selected Text Context** - Highlight any text in the PDF to automatically include it as a quoted reference in your next message.
+![Home screen](screenshots/home.png)
 
 ---
 
-### 📊 API Token Usage Tracking
+## What you can do
 
-Thinker has built-in token monitoring so you never accidentally exhaust your API quota.
+### Read
 
-- **Per-Message Token Footer** - Each AI response bubble shows `Tokens: X (Y in, Z out)` at the bottom.
-- **Live Chat Bar Tracker** - A subtle monospace display next to the mode selector shows the token cost of the last request.
-- **Home Screen Dashboard** - The **API Token Usage** panel on the Home screen accumulates session-wide stats:
-  - Total Prompt Tokens sent
-  - Total Response Tokens received
-  - Grand Total and Request count
-  - Last request cost
-  - Visual Prompt vs. Response split bar chart
+- Tabs for several PDFs at once, with single page, two-page and continuous views.
+- Contents, page thumbnails, search, and zoom presets (auto, width, actual size).
+- Pen, highlighter and eraser. Marks are saved next to each PDF and come back when you reopen it.
+- **Read scanned pages**: PDFs that are only pictures of text have no text layer, so nothing could search or chat about them. Preferences, AI, *Read scanned pages* fixes that:
+  - **Off** (the default): nothing is sent anywhere.
+  - **AI model**: each scanned page is read once by your chat model (Gemini by default).
+  - **Offline**: OCRia-nano reads it on your own computer, on any CPU, free and private (a one-time download of about 60 MB).
+  - **Auto**: uses the offline reader when it is installed and your AI model for pages it cannot read.
+  - Each page is read once and kept. Details: [docs/TESTING-OCR.md](docs/TESTING-OCR.md).
 
-> **📸 Screenshot Placeholder - Home Screen Token Usage Panel**
-![Home Screen Token Usage Panel](screenshots/token.png)
+![Reader](screenshots/s1.png)
+
+### Ask
+
+- **Chat with the document, the page or a selection.** Select text in the PDF and it is quoted in your next message. You can attach an image too.
+- **Citations that work.** Answers carry `[Title, page N]` chips; clicking one opens that page (and, in a Thinkspace, the right PDF).
+- **Two modes.** *Auto* can mix the document with the model's own knowledge and marks the difference. *Document only* keeps the model to the PDF.
+- **Streaming.** Plain answers appear word by word, and Stop works at any time.
+- **Better search inside the document.** Retrieval combines keyword search with meaning search over overlapping, sentence-aware passages. On a 124-question test over 7 real papers, the answer was in the top 3 passages 88.7% of the time (it was 59.7% before the rebuild). See [docs/RETRIEVAL-EVAL.md](docs/RETRIEVAL-EVAL.md).
+- **Whole-document questions** ("summarise each chapter") read the entire document in steps. They use many more tokens than a normal question, by design.
+- **Highlight with AI.** Ask it to mark passages; the marks land on the real text on the right page.
+- **Notes, glossary, mind maps and quick definitions** from the sidebar, plus quizzes, flashcards, tables and timelines that appear in the chat.
+
+![Chat with citations](screenshots/s2.png)
+
+### Thinkspaces
+
+A Thinkspace is the reader with several PDFs. Open one and you get a strip of its PDFs above the page. Click one to read it, drop more PDFs on the strip to add them, and switch the chat between **This PDF** and **All PDFs**. Citations open the right PDF at the right page. Each Thinkspace has its own instructions for the AI.
+
+### ThinkerTex
+
+- Project tabs, so several papers are open at once, each with chat, code and a live PDF preview side by side.
+- Code view and a normal writing view.
+- **Markdown to LaTeX** and **Draw an equation** (your AI reads your handwriting and returns LaTeX) in the Insert menu.
+- Import a project from a `.zip`, or from Overleaf (you sign in in an Overleaf window; the app never sees your password).
+- Nine colour themes (Thinker, VS Code, One Dark, Dracula, Monokai, Solarized) and an accent colour.
+- The LaTeX engine (tectonic) is bundled and needs a one-time download of about 40 MB of packages, then works offline.
 
 ---
 
-### ✍️ Professional Annotations
+## Your AI model
 
-- **Multi-Tool Support** - Separate Pen and Highlighter tools, each with their own configurable color and stroke width.
-- **Smart Eraser** - Precise path-based erasing to clean up individual strokes.
-- **Auto-Save** - All annotations are automatically persisted locally and reloaded every time you open the document.
+Thinker has no model of its own. In **Settings, AI Profiles**, add a profile: Gemini, or any OpenAI-compatible endpoint, with its key. Keys are stored encrypted on your computer. ThinkerTex keeps its own profile, so you set it once there as well.
 
----
+Only the passages relevant to your question are sent with it. Obvious questions and commands are routed without an extra model call, which saves a round trip and some tokens. The token cost of each answer is shown under it, and the Home screen adds them up.
 
-### 🎨 Premium UI & Customization
-
-- **Dark / Light Modes** - Seamlessly switch themes; all citation chips, panels, and dropdowns adapt using CSS `color-mix`.
-- **Custom Accent Colors** - Choose any accent color in Settings; the entire palette - chips, buttons, borders, and bars - recalculates dynamically.
-- **Resizable Panels** - Drag the inner edge of the Chat Panel or the Left Sidebar to freely resize them. The PDF viewer re-renders automatically when you release.
-- **Chat Close Button** - A subtle `✕` button in the chat header lets you instantly collapse the panel to full-screen reading mode.
-- **VS Code-Style Chat Controls** - Mode selector and Profile selector sit below the input bar, blending into the panel without visual clutter.
-- **Toast Notifications** - Non-intrusive, themed status toasts for file events and errors.
-
-> **📸 Screenshot Placeholder - Settings Screen**
-![Settings Screen](screenshots/settings.png)
+![Token usage](screenshots/token.png)
 
 ---
 
-## 🚀 Getting Started
+## Install
 
-### Prerequisites
+Installers are built from this repository (see below). Windows installers are `Thinker Setup <version>.exe` and `ThinkerTex Setup <version>.exe`. macOS installers are `.dmg` files per chip (Apple Silicon and Intel); see [docs/BUILD-MAC.md](docs/BUILD-MAC.md), including the first-open warning for unsigned builds. The macOS build has not been run on a Mac yet.
 
-- **Node.js** v16 or higher
-- **Python 3.9+** (for the local RAG embedding service)
-- A **Gemini API Key** from [Google AI Studio](https://aistudio.google.com/)
+---
 
-### Installation
+## Run it from source
 
-1. **Clone the repository**:
-   ```bash
-   git clone <repository-url>
-   cd Thinker
-   ```
+You need Node.js (22 is what the Mac build uses) and Python 3.11 or newer.
 
-2. **Install Node dependencies**:
-   ```bash
-   npm install
-   ```
-
-3. **Install Python dependencies** (for the RAG backend):
-   ```bash
-   cd agent-handler
-   pip install -r requirements.txt
-   cd ..
-   ```
-
-### Running the App
-
-You need **two terminals** running simultaneously:
-
-**Terminal 1 - RAG Backend:**
 ```bash
-cd agent-handler
-fastapi dev
+git clone https://github.com/solankimalav306/Thinker.git
+cd Thinker
+npm install
+python -m venv venv
 ```
 
-**Terminal 2 - Electron App:**
+Install the backend's packages into that environment:
+
 ```bash
-npm start
+venv/Scripts/python -m pip install -r agent-handler/requirements.txt   # Windows
+venv/bin/python -m pip install -r agent-handler/requirements.txt       # macOS, Linux
 ```
 
-Then go to **Settings → AI Profiles**, add a profile label, choose Gemini or an OpenAI-compatible endpoint, set the base URL if needed, and store the key locally if the provider requires one.
+Then start the apps. Thinker starts its own backend; there is no second terminal:
+
+```bash
+npm start            # Thinker
+npm run start:tex    # ThinkerTex
+```
+
+Then add an AI profile in Settings.
+
+### Tests
+
+```bash
+npm test                 # JavaScript tests
+npm run test:backend     # Python tests (uses venv/Scripts/python on Windows)
+```
+
+`evals/` and the guides in `docs/` hold the retrieval, chat, Thinkspace and whole-document evaluations. They need a real model key.
+
+### Build installers
+
+```powershell
+.\build.ps1                    # Windows: backend, then the Thinker installer into dist\
+npm run build:tex              # Windows: the ThinkerTex installer into dist-thinkertex\
+```
+
+```bash
+./build-mac.sh                 # macOS: both apps, for this Mac's chip
+```
+
+On Windows, `build.ps1 -SkipBackend` reuses the compiled backend from an earlier run.
 
 ---
 
-## 🛠️ Technical Stack
+## How it is put together
 
-| Layer | Technology |
+| Part | Technology |
 |---|---|
-| Desktop Shell | Electron.js |
-| PDF Rendering | PDF.js |
-| RAG Backend | FastAPI + Python |
-| AI Model | Google Gemini API |
-| Styling | Vanilla CSS with HSL/OKLCH dynamic variables |
-| Icons | FontAwesome 6 |
-| Markdown Parsing | marked.js |
+| Desktop shell | Electron (main process, preload, plain ES-module renderer) |
+| PDF rendering | PDF.js |
+| Backend | FastAPI + LangGraph in `agent-handler/`, packaged with PyInstaller as a folder next to the app |
+| Search | Local: BM25 keyword search + multilingual-e5-base embeddings, fused |
+| Scanned pages | liteparse with OCRia-nano (offline), or your chat model |
+| Models | Gemini or any OpenAI-compatible endpoint, with your own key |
+| LaTeX | tectonic, with CodeMirror for the editor and KaTeX for previews |
+| Styling | Plain CSS with variables; themes recolour everything |
+
+The window opens at once and the backend starts in the background; the chat box says "AI starting" until it answers. Reading PDFs never needs it.
+
+## Your data
+
+Everything stays on your computer except what you send to your chosen model: settings and profiles, chats (per PDF), annotations, search indexes and recent files live in the app's data folder. Thinker and ThinkerTex use separate folders. With *Read scanned pages* on *AI model*, scanned page images go to your model provider; *Offline* sends nothing.
+
+## Licenses
+
+The app's code is in this repository. The OCRia-nano model weights have their own license: free for personal use and for organisations under 2 million dollars of revenue and funding, with a commercial license needed above that and for anything that competes with LlamaParse.
 
 ---
 
-## 💾 Data Management
-
-- **Settings & Profiles** - Stored locally in JSONL-backed app storage (theme, AI profiles, active profile, model selections).
-- **Chat History** - Persisted per-PDF in `.jsonl` format; reloaded on next open.
-- **Annotations** - Stored locally, mapped to specific PDF file paths.
-- **Recent Files** - Last accessed PDFs tracked per device.
-
----
-
-## 📈 Token Optimization
-
-Thinker is designed to be frugal with your API quota on free-tier keys:
-
-- Only the **top 3 RAG chunks** (max 400 chars each) are sent per request.
-- **Conversation history** is capped at the last 6 turns (120 chars each).
-- **System prompts** are condensed to a single tight instruction sentence.
-- **Output is capped** at 512 tokens per response via `generationConfig.maxOutputTokens`.
-
-This keeps typical requests to **~800–1,000 tokens** per message.
-
----
-
-Built with ❤️ for a better reading experience.
+Built for a calmer reading experience.
