@@ -904,11 +904,40 @@ export class ChatController {
       if (label) label.textContent = this.thinkingText(entry);
     }, 1000);
     const stopProgress = window.electronAPI.onAgentProgress?.((p) => { if (p.requestId === requestId) entry.progress = p; });
+    // The answer to a plain question arrives in pieces: show it as it is written, in place of the wait line.
+    let streamed = "";
+    let streamBox = null;
+    let streamPaint = 0;
+    const stopChunks = window.electronAPI.onAgentChunk?.((c) => {
+      if (c.requestId !== requestId) return;
+      streamed += c.text;
+      if (!stillOpen()) return;
+      if (!streamBox) {
+        document.getElementById(`typing-${entry.id}`)?.remove();
+        streamBox = document.createElement("div");
+        streamBox.className = "bot-msg bot-streaming";
+        streamBox.id = `stream-${entry.id}`;
+        this.chatHistory.appendChild(streamBox);
+      }
+      // drawing the formatted text on every piece is wasteful: at most about ten times a second
+      if (!streamPaint) {
+        streamPaint = setTimeout(() => {
+          streamPaint = 0;
+          if (!streamBox) return;
+          streamBox.innerHTML = markdownToHtml(streamed.replace(/\[(?:AI_INSIGHT|DOC_ONLY)\]/gi, "").trim());
+          this.chatHistory.scrollTop = this.chatHistory.scrollHeight;
+        }, 100);
+      }
+    });
     this.setBusy(true);
     // however the request ends, its wait line goes and its chat can be used again
     const finishWait = () => {
       clearInterval(ticker);
       stopProgress?.();
+      stopChunks?.();
+      clearTimeout(streamPaint);
+      streamPaint = 0;
+      document.getElementById(`stream-${entry.id}`)?.remove();   // the finished message replaces the live one
       document.getElementById(`typing-${entry.id}`)?.remove();
       this.inflight.delete(entry.key);
       if (stillOpen()) this.setBusy(false);

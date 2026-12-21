@@ -165,6 +165,7 @@ class AgentState(TypedDict):
     request_id: str    # the app's id for this request, so a long job can be stopped
     job_id: str        # set when the answer is being made by a background job
     profile_id: str    # which AI profile is answering (for the usage counts)
+    stream: object     # optional callback(text): an answer is sent piece by piece as it is written
 
 # Per-request token accumulator (reset at start of invoke_agent)
 _token_session = {"calls": [], "totals": {"input": 0, "output": 0, "context": 0, "history": 0, "selected_text": 0, "prompt": 0}}
@@ -534,12 +535,8 @@ def reconcile_input(estimate: dict, real_input=None) -> dict:
     }
 
 
-def invoke_llm_tracked(llm, state: dict, prompt: str, node: str = "unknown", messages=None):
-    estimate = print_llm_tokens(llm, state, prompt)
-    if messages is not None:
-        response = llm.invoke(messages)
-    else:
-        response = llm.invoke(prompt)
+def _account_tokens(llm, node: str, estimate: dict, response):
+    """Record what a finished call cost: the provider's own numbers when it gave them, else our estimate."""
     real = extract_provider_usage(response)
     if real:
         input_breakdown = reconcile_input(estimate, real[0])
@@ -550,7 +547,35 @@ def invoke_llm_tracked(llm, state: dict, prompt: str, node: str = "unknown", mes
         output_tokens = extract_output_tokens(llm, response)
     print(f"[tokens] node={node} counted_in={sum(input_breakdown.values())} counted_out={output_tokens} from={'provider' if real else 'estimate'} (the old way would have said {sum(estimate.values())} in)", flush=True)
     record_token_usage(node, input_breakdown, output_tokens)
+
+
+def invoke_llm_tracked(llm, state: dict, prompt: str, node: str = "unknown", messages=None):
+    estimate = print_llm_tokens(llm, state, prompt)
+    if messages is not None:
+        response = llm.invoke(messages)
+    else:
+        response = llm.invoke(prompt)
+    _account_tokens(llm, node, estimate, response)
     return response
+
+
+def stream_llm_tracked(llm, state: dict, prompt: str, on_chunk, node: str = "unknown", messages=None):
+    """Like invoke_llm_tracked, but hands each piece of the answer to on_chunk(text) as it arrives.
+
+    Returns the whole reply as one message, so callers and the token accounting work exactly as before. If on_chunk
+    raises (the person pressed Stop), streaming ends and the exception goes up.
+    """
+    estimate = print_llm_tokens(llm, state, prompt)
+    whole = None
+    for piece in llm.stream(messages if messages is not None else prompt):
+        text = reply_text(piece)
+        if text:
+            on_chunk(text)
+        whole = piece if whole is None else whole + piece
+    if whole is None:
+        whole = AIMessage(content="")
+    _account_tokens(llm, node, estimate, whole)
+    return whole
 
 def supervisor_node(state: AgentState):
     llm = create_llm(state)
@@ -749,7 +774,11 @@ def ask_node(state: AgentState):
                     }
                 })
     
-    response = invoke_llm_tracked(llm, state, prompt, node="ask", messages=[HumanMessage(content=content)])
+    on_chunk = state.get("stream")
+    if on_chunk:
+        response = stream_llm_tracked(llm, state, prompt, on_chunk, node="ask", messages=[HumanMessage(content=content)])
+    else:
+        response = invoke_llm_tracked(llm, state, prompt, node="ask", messages=[HumanMessage(content=content)])
     return {"response_text": reply_text(response)}
 
 def artifact_node(state: AgentState):
@@ -1520,7 +1549,7 @@ workflow.add_edge("comment", END)
 # Compile the graph
 app = workflow.compile()
 
-def invoke_agent(query_data: dict):
+def invoke_agent(query_data: dict, on_chunk=None):
     reset_token_session()
 
     # Resolve provider info from nested profile or flat keys
@@ -1559,6 +1588,7 @@ def invoke_agent(query_data: dict):
         "request_id": str(query_data.get("requestId") or ""),
         "job_id": "",
         "profile_id": profile_id,
+        "stream": on_chunk,
     }
 
     print(f"[invoke_agent] Provider: format={api_format}, url={api_url or '(default)'}, model={model}", flush=True)

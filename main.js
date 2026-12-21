@@ -55,7 +55,7 @@ function pickFreePort() {
 
 // The renderer is not trusted to choose where the backend reads or writes: the storage
 // directory is fixed here and document ids must be content hashes.
-async function backendPost(route, data, signal) {
+async function backendPost(route, data, signal, extra = {}) {
   if (hasUnresolvedSecret(data)) throw new Error(KEY_UNLOCK_ERROR);
   const body = { ...data };
   if ('pdfId' in body && !PDF_ID_PATTERN.test(String(body.pdfId))) {
@@ -71,7 +71,7 @@ async function backendPost(route, data, signal) {
   }
   if ('storagePath' in body) body.storagePath = app.getPath('userData');
   // Slower than any normal answer, but finite: a stalled provider call must not hang the chat.
-  return axios.post(`${BACKEND_URL}${route}`, body, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 150000, signal });
+  return axios.post(`${BACKEND_URL}${route}`, body, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 150000, signal, ...extra });
 }
 
 // ── Spawn the Python/compiled backend ───────────────────────────────────────
@@ -991,16 +991,62 @@ function registerIpcHandlers() {
     return { error: 'This took too long and was stopped.' };
   }
 
+  // An answer comes back as lines of JSON: {chunk} while it is being written, then {final}. Each chunk is passed to the
+  // window as it arrives, so the first words show up long before the whole answer exists. Resolves to the final result.
+  async function streamAgent(sender, requestId, data, signal) {
+    const response = await backendPost('/agent/invoke-stream', data, signal, { responseType: 'stream', timeout: 0 });
+    return new Promise((resolve, reject) => {
+      const stream = response.data;
+      let buffer = '';
+      let settled = false;
+      // a stalled provider must not hang the chat: give up when nothing has arrived for this long
+      let idle;
+      const arm = () => { clearTimeout(idle); idle = setTimeout(() => finish(Object.assign(new Error('timeout'), { code: 'ECONNABORTED' })), 150000); };
+      const finish = (error, value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(idle);
+        stream.destroy();
+        error ? reject(error) : resolve(value);
+      };
+      const handle = (line) => {
+        if (!line.trim()) return;
+        let event;
+        try { event = JSON.parse(line); } catch { return; }
+        if (event.chunk !== undefined) {
+          if (!sender.isDestroyed()) sender.send('agent:chunk', { requestId, text: event.chunk });
+        } else if (event.cancelled) {
+          finish(Object.assign(new Error('Stopped.'), { code: 'ERR_CANCELED' }));
+        } else if (event.final !== undefined) {
+          finish(null, event.final);
+        }
+      };
+      arm();
+      stream.on('data', (piece) => {
+        arm();
+        buffer += piece.toString('utf8');
+        let at;
+        while ((at = buffer.indexOf('\n')) >= 0) {
+          handle(buffer.slice(0, at));
+          buffer = buffer.slice(at + 1);
+        }
+      });
+      stream.on('end', () => { handle(buffer); finish(new Error('The AI stopped before it finished answering.')); });
+      stream.on('error', (error) => finish(signal.aborted ? Object.assign(new Error('Stopped.'), { code: 'ERR_CANCELED' }) : error));
+      signal.addEventListener('abort', () => finish(Object.assign(new Error('Stopped.'), { code: 'ERR_CANCELED' })), { once: true });
+    });
+  }
+
   ipcMain.handle('agent:invoke', async (event, data) => {
     const requestId = String(data?.requestId || '');
     const controller = new AbortController();
     if (requestId) inflightAgentCalls.set(requestId, controller);
     try {
-      const response = await backendPost('/agent/invoke', resolveSecrets(data), controller.signal);
-      if (response.data && response.data.job) {
-        return { ok: true, result: await followJob(event.sender, requestId, response.data.job, controller.signal) };
+      const final = await streamAgent(event.sender, requestId, resolveSecrets(data), controller.signal);
+      if (final && final.job) {
+        return { ok: true, result: await followJob(event.sender, requestId, final.job, controller.signal) };
       }
-      return { ok: true, result: response.data };
+      return { ok: true, result: final };
     } catch (error) {
       if (axios.isCancel(error) || error.code === 'ERR_CANCELED') {
         return { ok: false, cancelled: true, error: 'Stopped.' };

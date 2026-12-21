@@ -94,6 +94,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('agent:progress', handler);
     return () => ipcRenderer.removeListener('agent:progress', handler);
   },
+  onAgentChunk: (callback) => {
+    const handler = (_event, chunk) => callback(chunk);
+    ipcRenderer.on('agent:chunk', handler);
+    return () => ipcRenderer.removeListener('agent:chunk', handler);
+  },
   summarizeCache: (data) => ipcRenderer.invoke('agent:summarizeCache', data),
   appendTokenUsage: (entry) => ipcRenderer.invoke('tokens:append', entry),
   clearTokenUsage: () => ipcRenderer.invoke('tokens:clear'),

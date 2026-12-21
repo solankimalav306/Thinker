@@ -331,6 +331,7 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
     const j = { requestId: crypto.randomUUID(), label: "Getting your documents ready…", listeners: new Set() };
     showJob(j);
     let stopProgress = null;
+    let stopChunks = null;
     let jobKey = null;
 
     try {
@@ -365,12 +366,16 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
         const share = p.total ? ` (${Math.min(100, Math.round((100 * p.done) / p.total))}%)` : "";
         setLabel(j, `${p.label}${share} · ${Math.round(p.seconds || 0)}s. You can press Stop.`);
       });
+      // a plain answer arrives in pieces: show it in the wait line as it is written
+      let written = "";
+      stopChunks = api.onAgentChunk?.((c) => { if (c.requestId === j.requestId) { written += c.text; setLabel(j, written); } });
       const result = await api.invokeAgent({
         requestId: j.requestId, query: question, pdfId: key, storagePath,
         apiKey: p.key || "", apiFormat: p.format || "gemini", apiUrl: p.url || "", model: p.model, profile: p,
         conversationId: convo, mode, instructions, context: "", messages: entries.slice(-11, -1), parts: [], artifacts: true, docs: ready.map((d) => ({ pdfId: d.pdfId, title: d.title }))
       });
       stopProgress?.();
+      stopChunks?.();
       if (result.cancelled) { tell(j, { type: "stopped" }); return; }
       if (!result.ok) throw new Error(result.error || "The request failed");
       if (result.result?.error) throw new Error(result.result.error);
@@ -384,10 +389,12 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
       tell(j, { type: "reply", reply });
     } catch (error) {
       stopProgress?.();
+      stopChunks?.();
       if (jobKey) inflight.delete(jobKey);
       tell(j, { type: "error", message: error.message });
     } finally {
       stopProgress?.();
+      stopChunks?.();
       if (jobKey) inflight.delete(jobKey);
     }
   }

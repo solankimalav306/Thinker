@@ -1,12 +1,16 @@
 import hmac
+import json
 import os
+import queue
+import threading
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from services.indexing import indexing_service
 from services.retrieval import retrieval_service
 from services.dictionary import dictionary_service
 from services import jobs
+from services.jobs import Cancelled
 from graph import invoke_agent, summarize_knowledge_cache
 
 app = FastAPI()
@@ -58,6 +62,49 @@ def agent_invoke(data: dict):
         print(f"Agent invocation failed: {e}")
         return {"error": str(e)}
 
+# Answers being streamed, by the app's request id, so Stop can end one.
+_streams = {}
+
+
+@app.post("/agent/invoke-stream")
+def agent_invoke_stream(data: dict):
+    """Same as /agent/invoke, but sent as lines of JSON: {"chunk": "text"} while an answer is being written, then one
+    {"final": <what /agent/invoke returns>} (or {"cancelled": true}). Routes that cannot stream send only the last line."""
+    request_id = str(data.get("requestId") or "")
+    events = queue.Queue()
+    stopped = threading.Event()
+    if request_id:
+        _streams[request_id] = stopped
+
+    def on_chunk(text):
+        if stopped.is_set():
+            raise Cancelled()
+        events.put({"chunk": text})
+
+    def work():
+        try:
+            events.put({"final": invoke_agent(data, on_chunk=on_chunk)})
+        except Cancelled:
+            events.put({"cancelled": True})
+        except Exception as e:
+            print(f"Agent invocation failed: {e}")
+            events.put({"final": {"error": str(e)}})
+
+    def lines():
+        threading.Thread(target=work, daemon=True).start()
+        try:
+            while True:
+                event = events.get()
+                yield json.dumps(event) + "\n"
+                if "final" in event or "cancelled" in event:
+                    return
+        finally:
+            stopped.set()       # the reader went away: stop writing
+            _streams.pop(request_id, None)
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson")
+
+
 @app.get("/agent/job/{job_id}")
 def agent_job(job_id: str):
     job = jobs.get(job_id)
@@ -67,7 +114,10 @@ def agent_job(job_id: str):
 
 @app.post("/agent/cancel")
 def agent_cancel(data: dict):
-    return {"stopped": jobs.cancel(data.get("job"), data.get("requestId"))}
+    stream = _streams.get(str(data.get("requestId") or ""))
+    if stream:
+        stream.set()
+    return {"stopped": jobs.cancel(data.get("job"), data.get("requestId")) or bool(stream)}
 
 @app.post("/agent/summarize-cache")
 def agent_summarize_cache(data: dict):
