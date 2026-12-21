@@ -53,17 +53,15 @@ export const GUIDES = [
   {
     id: "tex",
     icon: "fa-pen-nib",
-    title: "Write LaTeX with ThinkerTex",
-    summary: "Write a paper with a live PDF beside it, in code or in a normal writing view, with an AI that writes and checks LaTeX.",
+    title: "ThinkerTex is its own app",
+    summary: "Writing LaTeX now lives in ThinkerTex, a separate app that opens beside Thinker.",
     steps: [
-      "Click TeX on the left, then New project, and pick a template. Or open a folder or a .tex file you already have.",
-      "The first time, choose Set up now: ThinkerTex downloads the LaTeX packages it needs (about 40 MB). After that it works offline.",
-      "Write in Code, or switch to Visual to edit like a normal document: headings, bold, lists, equations, citations.",
-      "Press Recompile (or Ctrl+Enter) to see the PDF. Turn on Auto to update it a moment after you stop typing.",
-      "Problems appear at the bottom in plain words. Click one to jump to its line, or choose Fix with AI.",
-      "Open Ask ThinkerTex and describe what you want. It tries the change on a copy, compiles it, and shows you the difference. Nothing changes until you press Apply."
+      "Install ThinkerTex from the same place as Thinker. It has its own window, projects list, live PDF preview and writing helper.",
+      "In a Thinkspace, open the three dots on the strip and choose Write about these in ThinkerTex.",
+      "The first time ThinkerTex starts it picks up the project list Thinker had kept. Your project folders were never moved.",
+      "ThinkerTex asks for its own AI model once (the wand button at the top). It does not read Thinker's saved keys."
     ],
-    tip: "A project can live anywhere: on its own, in any folder, or inside a Thinkspace, where the AI can also use that Thinkspace's PDFs."
+    tip: "Your LaTeX projects are ordinary folders, so nothing is lost if you never install ThinkerTex."
   },
   {
     id: "model",
@@ -183,9 +181,6 @@ export const SHORTCUTS = [
   { keys: ["Ctrl", "S"], does: "Save your marks into a new PDF" },
   { keys: ["Ctrl", "W"], does: "Close the current tab (middle-click on a tab works too)" },
   { keys: ["Ctrl", "Tab"], does: "Switch to the next tab" },
-  { keys: ["Ctrl", "Enter"], does: "Compile the LaTeX project (in ThinkerTex)" },
-  { keys: ["Ctrl", "B", "I"], does: "Bold and italic in a LaTeX project" },
-  { keys: ["Ctrl", "/"], does: "Comment or uncomment lines in the LaTeX code view" },
   { keys: ["Tab"], does: "Move between buttons and fields, with a visible focus ring" }
 ];
 

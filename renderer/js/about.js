@@ -6,8 +6,7 @@ const BUILT_ON = [
   ["FAISS and BM25", "meaning and word search over your documents"],
   ["multilingual-e5 and mmarco", "the embedding and reranking models that run on this computer"],
   ["LangGraph", "the agent that decides how to answer"],
-  ["KaTeX, d3, Markmap, DOMPurify", "maths, charts, mind maps, safe display"],
-  ["Tectonic", "compiles LaTeX in ThinkerTex"]
+  ["KaTeX, d3, Markmap, DOMPurify", "maths, charts, mind maps, safe display"]
 ];
 
 function el(tag, className, text) {

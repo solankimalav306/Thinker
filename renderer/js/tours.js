@@ -28,7 +28,7 @@ export function buildTours(ctx) {
       id: "rail",
       target: ".activity-bar",
       title: "Your toolbox",
-      body: "Your tools are here: Reader for PDFs, Thinkspaces to read several together, and ThinkerTex for writing LaTeX. The panels for an open PDF (Contents, Notes and the rest) are tabs inside the reader.",
+      body: "Your tools are here: Reader for PDFs, Thinkspaces to read several together, and Help. LaTeX writing is the separate ThinkerTex app. The panels for an open PDF (Contents, Notes and the rest) are tabs inside the reader.",
       placement: "right"
     },
     {

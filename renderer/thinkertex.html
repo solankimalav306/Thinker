@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThinkerTex</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: file:; font-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: data: file:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <script src="vendor/pdfjs/pdf.min.js"></script>
+  <script src="js/pdfjs-config.js"></script>
+  <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css" />
+  <link rel="icon" type="image/png" href="assets/brand/app-icon-256.png" />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/shell.css" />
+  <link rel="stylesheet" href="css/screens.css" />
+  <link rel="stylesheet" href="css/overlays.css" />
+  <link rel="stylesheet" href="css/spaces.css" />
+  <link rel="stylesheet" href="css/tex.css" />
+  <link rel="stylesheet" href="css/pdf.css" />
+  <link rel="stylesheet" href="vendor/pdfjs/pdf_viewer.min.css" />
+  <link rel="stylesheet" href="css/thinkertex-app.css" />
+</head>
+<body>
+  <header class="custom-title-bar">
+    <div class="title-brand">
+      <span class="brand-t title-mark" role="img" aria-label="ThinkerTex"></span>
+      <span class="title-name">ThinkerTex</span>
+    </div>
+    <nav class="tt-actions" aria-label="App">
+      <button class="btn icon-btn" id="tt-ai" title="AI model for the writing helper" aria-label="AI model"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+      <button class="btn icon-btn" id="tt-theme" title="Light or dark" aria-label="Light or dark"><i class="fa-solid fa-circle-half-stroke"></i></button>
+    </nav>
+  </header>
+
+  <main class="workspace tt-workspace">
+    <section class="tex-screen visible" id="tex-screen">
+      <div id="tex-root"></div>
+    </section>
+  </main>
+
+  <div id="status-toast" class="status-toast">
+    <i class="fa-solid fa-info-circle"></i>
+    <p id="status-text">Ready.</p>
+  </div>
+
+  <script type="module" src="js/thinkertex-app.js"></script>
+</body>
+</html>

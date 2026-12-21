@@ -1,0 +1,97 @@
+{
+  "appId": "com.thinker.thinkertex",
+  "productName": "ThinkerTex",
+  "copyright": "Copyright 2025 Thinker",
+  "extraMetadata": {
+    "name": "thinkertex",
+    "productName": "ThinkerTex",
+    "description": "LaTeX studio with a live preview",
+    "main": "thinkertex-main.js"
+  },
+  "directories": {
+    "output": "dist-thinkertex"
+  },
+  "files": [
+    "thinkertex-main.js",
+    "thinkertex-preload.js",
+    "thinkertex-import.js",
+    "app-storage.js",
+    "secrets.js",
+    "database.js",
+    "store.js",
+    "workspaces.js",
+    "llm-handler.js",
+    "external-links.js",
+    "tex-log.js",
+    "tex-compile.js",
+    "tex-service.js",
+    "tex-projects.js",
+    "tex-templates.js",
+    "renderer/thinkertex.html",
+    "renderer/assets/**/*",
+    "renderer/css/tokens.css",
+    "renderer/css/base.css",
+    "renderer/css/components.css",
+    "renderer/css/shell.css",
+    "renderer/css/screens.css",
+    "renderer/css/overlays.css",
+    "renderer/css/spaces.css",
+    "renderer/css/tex.css",
+    "renderer/css/pdf.css",
+    "renderer/css/thinkertex-app.css",
+    "renderer/js/thinkertex-app.js",
+    "renderer/js/pdfjs-config.js",
+    "renderer/js/tex-studio.js",
+    "renderer/js/tex-agent.js",
+    "renderer/js/tex-agent-core.js",
+    "renderer/js/tex-blocks.js",
+    "renderer/js/visual-editor.js",
+    "renderer/js/pdf-controller.js",
+    "renderer/js/pdf-links.js",
+    "renderer/js/page-geometry.js",
+    "renderer/js/page-text.js",
+    "renderer/js/ocr.js",
+    "renderer/js/settings-registry.js",
+    "renderer/js/state.js",
+    "renderer/js/theme.js",
+    "renderer/js/ai-usage.js",
+    "renderer/js/token-usage.js",
+    "renderer/js/chat-groups.js",
+    "renderer/vendor/pdfjs/**/*",
+    "renderer/vendor/fontawesome/**/*",
+    "renderer/vendor/fonts/**/*",
+    "renderer/vendor/code-editor/**/*"
+  ],
+  "extraResources": [
+    {
+      "from": "vendor/tectonic/tectonic.exe",
+      "to": "tectonic/tectonic.exe"
+    }
+  ],
+  "protocols": [
+    {
+      "name": "ThinkerTex",
+      "schemes": [
+        "thinkertex"
+      ]
+    }
+  ],
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": [
+          "x64"
+        ]
+      }
+    ],
+    "icon": "build/icon.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "ThinkerTex"
+  }
+}

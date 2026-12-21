@@ -20,7 +20,7 @@ function iconButton(icon, title, onClick, label = "") {
   return b;
 }
 
-export function createSpaceStrip({ root, api = window.electronAPI, openPdf, openProject, newProject, setStatus, onLeave, onChanged, getActivePath }) {
+export function createSpaceStrip({ root, api = window.electronAPI, openPdf, openThinkerTex, setStatus, onLeave, onChanged, getActivePath }) {
   let space = null;
   let menu = null;
 
@@ -91,9 +91,7 @@ export function createSpaceStrip({ root, api = window.electronAPI, openPdf, open
     };
     item("fa-pen", "Rename this Thinkspace", () => rename(nameBox));
     item("fa-folder-open", "Add every PDF in a folder…", async () => addFiles(await api.pickPdfFolder()));
-    const projects = space.projects || [];
-    if (projects.length) projects.forEach((p) => item("fa-pen-nib", `Open “${p.name}” in ThinkerTex`, () => openProject?.(p.id)));
-    else item("fa-pen-nib", "Write about these in ThinkerTex", () => newProject?.(space.id));
+    item("fa-pen-nib", "Write about these in ThinkerTex", () => openThinkerTex?.());
     item("fa-right-from-bracket", "Leave this Thinkspace", () => { hide(); onLeave?.(); });
     let armed = false;
     const del = el("button", "space-strip-menu-item danger");

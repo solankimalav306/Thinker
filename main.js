@@ -7,7 +7,7 @@ const fs = require('fs');
 const fsPromises = require('fs/promises');
 const crypto = require('crypto');
 const { PDFDocument, rgb } = require('pdf-lib');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const net = require('net');
 const axios = require('axios');
 
@@ -15,7 +15,6 @@ const { initStorage, migrateProfileSecrets, getItemSync, setItemSync, removeItem
 const { openDatabase } = require('./database');
 const { createStore } = require('./store');
 const { createWorkspaces } = require('./workspaces');
-const { registerTexIpc } = require('./tex-service');
 const { importLegacyData } = require('./legacy-import');
 const { handleLLMGenerate } = require('./llm-handler');
 const { resolveSecrets, hasUnresolvedSecret, KEY_UNLOCK_ERROR } = require('./secrets');
@@ -595,13 +594,19 @@ function registerIpcHandlers() {
   ipcMain.handle('conv:truncate', (_event, id, keep) => store.truncateMessages(String(id), Number(keep)));
   ipcMain.handle('conv:fork', (_event, id, keep) => store.forkConversation(String(id), Number(keep)));
 
-  // ThinkerTex: the engine ships next to the app when packaged, and in vendor/ while developing.
-  registerTexIpc({
-    ipcMain, dialog, shell, BrowserWindow, app, spaces,
-    enginePath: app.isPackaged ? path.join(process.resourcesPath, 'tectonic', 'tectonic.exe') : path.join(__dirname, 'vendor', 'tectonic', 'tectonic.exe')
+  // ThinkerTex is its own app now. This only asks Windows to open it through its thinkertex:// link.
+  ipcMain.handle('app:openThinkerTex', async () => {
+    try {
+      const registered = ['HKCU', 'HKLM'].some((hive) => spawnSync('reg', ['query', `${hive}\\Software\\Classes\\thinkertex`], { windowsHide: true }).status === 0);
+      if (!registered) return { ok: false, notInstalled: true };
+      await shell.openExternal('thinkertex://open');
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: String(error.message || error) };
+    }
   });
 
-  // Thinkspaces and ThinkerTex projects. Every call validates its arguments; nothing here touches files.
+  // Thinkspaces. Every call validates its arguments; nothing here touches files.
   const text = (v) => String(v ?? '');
   const paths = (v) => (Array.isArray(v) ? v.map(text).slice(0, 500) : []);
   ipcMain.handle('wsconv:list', (_e, id) => store.listWorkspaceConversations(text(id)));

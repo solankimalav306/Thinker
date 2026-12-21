@@ -11,6 +11,9 @@
     "test": "node --test",
     "test:backend": "venv/Scripts/python -m pytest agent-handler/tests -q",
     "dev": "launch.bat",
+    "start:tex": "electron thinkertex-main.js",
+    "build:tex": "electron-builder --win --config electron-builder.thinkertex.json",
+    "build:tex:dir": "electron-builder --win --dir --config electron-builder.thinkertex.json",
     "build": "electron-builder --win",
     "build:dir": "electron-builder --win --dir",
     "release": "powershell -ExecutionPolicy Bypass -File build.ps1",
@@ -46,18 +49,21 @@
       "database.js",
       "store.js",
       "workspaces.js",
-      "tex-log.js",
-      "tex-compile.js",
       "artifact-protocol.js",
-      "tex-service.js",
-      "tex-projects.js",
-      "tex-templates.js",
       "legacy-import.js",
       "external-links.js",
       "llm-handler.js",
       "renderer/**/*",
       "!renderer/sample.pdf",
-      "!renderer/sample2.pdf"
+      "!renderer/sample2.pdf",
+      "!renderer/thinkertex.html",
+      "!renderer/css/thinkertex-app.css",
+      "!renderer/css/tex.css",
+      "!renderer/js/thinkertex-app.js",
+      "!renderer/js/tex-*.js",
+      "!renderer/js/visual-editor.js",
+      "!renderer/vendor/code-editor/**",
+      "!renderer/vendor/guest-editor/**"
     ],
     "extraResources": [
       {
@@ -66,10 +72,6 @@
         "filter": [
           "**/*"
         ]
-      },
-      {
-        "from": "vendor/tectonic/tectonic.exe",
-        "to": "tectonic/tectonic.exe"
       }
     ],
     "win": {

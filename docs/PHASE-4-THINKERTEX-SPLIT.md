@@ -73,3 +73,24 @@ Risk is concentrated in step 4 (keys and database shared between two apps).
 6. **Thinkspace link:** keep "Write about these in ThinkerTex" in the strip menu (needs the `thinkertex://` link), or drop it?
 
 I would start step 1 only after answers to 1 to 3.
+
+---
+
+## What was built (decisions taken)
+
+You said "split it" without answering the six questions, so these defaults were used.
+
+- **One repository, two apps.** ThinkerTex's entry files are `thinkertex-main.js`, `thinkertex-preload.js`,
+  `renderer/thinkertex.html` and `renderer/js/thinkertex-app.js`. The shared code (database, key store, AI call,
+  PDF viewer, `tex-*.js`) stays where it is. `electron-builder.thinkertex.json` builds its installer.
+  Run it with `npm run start:tex`; build it with `npm run build:tex`.
+- **Its own data and its own keys.** ThinkerTex uses `%APPDATA%\ThinkerTex`. Reasons: encrypted keys are tied to the
+  app that wrote them, and two Electron apps cannot share one data folder. It asks for an AI model once (wand button).
+- **One-time project import.** On first start it copies the *list* of LaTeX projects out of Thinker's database
+  (read-only). Project folders are not moved or copied.
+- **Link from Thinker.** The Thinkspace strip's "Write about these in ThinkerTex" opens `thinkertex://open`. If the
+  link is not registered, Thinker says ThinkerTex is not installed.
+- **Gone from Thinker:** the TeX button and screen, `tex.css`, the `tex` IPC block, the tectonic engine and the
+  `tex-*.js` files from Thinker's installer.
+- **Lost in the split:** the writing helper can no longer read a Thinkspace's PDFs (that needs Thinker's backend),
+  and a project is no longer attached to a Thinkspace.

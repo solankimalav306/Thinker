@@ -30,7 +30,6 @@ import { renderAbout } from "./about.js";
 import { createSpaces } from "./spaces.js";
 import { createSpaceStrip } from "./space-strip.js";
 import { createSpaceChat } from "./space-chat.js";
-import { createTexStudio } from "./tex-studio.js";
 import { loadSettings, getSetting, setSetting, onSettingChange } from "./settings-registry.js";
 import { registerAllSettings } from "./settings-definitions.js";
 import { renderPreferences } from "./preferences-panel.js";
@@ -79,9 +78,6 @@ const elements = {
   spaceChatRoot: document.getElementById("space-chat-root"),
   chatPanel: document.getElementById("chat-panel"),
   navSpaces: document.getElementById("nav-spaces"),
-  navTex: document.getElementById("nav-tex"),
-  texScreen: document.getElementById("tex-screen"),
-  texRoot: document.getElementById("tex-root"),
   spacesScreen: document.getElementById("spaces-screen"),
   spacesContent: document.getElementById("spaces-content"),
   spaceRow: document.getElementById("space-row"),
@@ -242,12 +238,12 @@ let stickyPlacementPoint = null;
 let chatVisible = window.innerWidth >= 1360;
 let apiProfiles = [];
 const tabViewState = new Map();
-// Open Thinkspaces and ThinkerTex projects sit in the tab strip next to the PDFs.
+// An open Thinkspace page sits in the tab strip next to the PDFs.
 const itemTabs = []; // { key, kind, id, title }
 let activeItemKey = null;
-const ITEM_VIEW = { space: "spaces", tex: "tex" };
-const ITEM_ICON = { space: "fa-layer-group", tex: "fa-pen-nib" };
-const ITEM_NAME = { space: "Thinkspace", tex: "project" };
+const ITEM_VIEW = { space: "spaces" };
+const ITEM_ICON = { space: "fa-layer-group" };
+const ITEM_NAME = { space: "Thinkspace" };
 const itemOpeners = { open: {}, list: {} }; // filled in once the two areas exist
 
 // The two areas tell us which item they are showing: an item, or null for their list page.
@@ -326,7 +322,6 @@ function syncLayoutToggles() {
   elements.helpScreen.classList.toggle("visible", currentView === "help");
   elements.spacesScreen.classList.toggle("visible", currentView === "spaces");
   elements.spaceStrip.classList.toggle("off", !(isReader));
-  elements.texScreen.classList.toggle("visible", currentView === "tex");
   elements.readerLayout.classList.toggle("visible", isReader);
   elements.readerLayout.classList.toggle("sidebar-hidden", !showSidebar);
   elements.readerSidebar.classList.toggle("hidden", !showSidebar);
@@ -340,7 +335,6 @@ function syncLayoutToggles() {
   elements.navSettings.classList.toggle("active", currentView === "settings");
   elements.navHelp.classList.toggle("active", currentView === "help");
   elements.navSpaces.classList.toggle("active", currentView === "spaces");
-  elements.navTex.classList.toggle("active", currentView === "tex");
   elements.navOutline.classList.toggle("active", showSidebar && sidebarPanel === "outline");
   elements.navThumbs.classList.toggle("active", showSidebar && sidebarPanel === "thumbs");
   elements.navGlossary.classList.toggle("active", showSidebar && sidebarPanel === "glossary");
@@ -385,12 +379,6 @@ function showWelcome() {
   renderTabs();
   window.dispatchEvent(new CustomEvent("thinker:home-shown"));
   refreshTokenDashboard(elements, elements.tokenUsageProfileFilter?.value || "all");
-}
-
-function showTex() {
-  currentView = "tex";
-  syncLayoutToggles();
-  renderTabs();
 }
 
 function showSpaces() {
@@ -1715,10 +1703,6 @@ async function boot() {
   });
   elements.navHelp.addEventListener("click", showHelp);
 
-  // ThinkerTex
-  const texStudio = createTexStudio({ container: elements.texRoot, setStatus, go: showTex, onItem });
-  elements.navTex.addEventListener("click", () => texStudio.show());
-  document.addEventListener("visibilitychange", () => { if (document.hidden) texStudio.flush(); });
   window.addEventListener("thinker:status", (event) => setStatus(String(event.detail || "")));
 
   // Thinkspaces: the Reader with several PDFs. The strip above the page lists them, and the chat can answer from
@@ -1759,8 +1743,10 @@ async function boot() {
   const spaceStrip = createSpaceStrip({
     root: elements.spaceStrip,
     openPdf: (path) => openTab(path),
-    openProject: (id) => texStudio.openProject(id),
-    newProject: (workspaceId) => texStudio.showNewProject(workspaceId),
+    openThinkerTex: async () => {
+      const result = await window.electronAPI.openThinkerTex();
+      if (!result?.ok) setStatus(result?.notInstalled ? "ThinkerTex is a separate app and is not installed on this computer." : "Could not open ThinkerTex.");
+    },
     setStatus,
     getActivePath: () => activeTabPath,
     onChanged: (space) => { activeSpace = space; syncChatScope(); },
@@ -1797,8 +1783,8 @@ async function boot() {
   });
   elements.navSpaces.addEventListener("click", () => spaces.showList());
 
-  itemOpeners.open = { space: (id) => spaces.showDetail(id), tex: (id) => texStudio.openProject(id) };
-  itemOpeners.list = { space: () => spaces.showList(), tex: () => texStudio.showHome() };
+  itemOpeners.open = { space: (id) => spaces.showDetail(id) };
+  itemOpeners.list = { space: () => spaces.showList() };
   window.addEventListener("thinker:home-shown", () => spaces.refreshHome().catch(() => {}));
   spaces.refreshHome().catch(() => {});
   renderAbout(document.getElementById("settings-about"));
@@ -2400,7 +2386,7 @@ async function boot() {
   });
   const applyAiSettings = () => {
     if (elements.chatModeSelect) elements.chatModeSelect.value = getSetting("ai.defaultMode");
-    // one setting hides or shows the token line everywhere: reader, Thinkspace chat and ThinkerTex
+    // one setting hides or shows the token line everywhere: reader and Thinkspace chat
     document.body.classList.toggle("hide-token-counter", !getSetting("ai.showTokenCounter"));
   };
   applyAiSettings();
