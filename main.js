@@ -9,6 +9,12 @@ const { pathToFileURL } = require('url');
 const fs = require('fs');
 const fsPromises = require('fs/promises');
 const crypto = require('crypto');
+
+// THINKER_USER_DATA lets a test copy run with its own data folder (and next to the real app); normal use never sets it.
+// It has to be set before anything asks for the data folder. (--user-data-dir is not honoured here.)
+if (process.env.THINKER_USER_DATA && path.isAbsolute(process.env.THINKER_USER_DATA)) {
+  app.setPath('userData', process.env.THINKER_USER_DATA);
+}
 const { PDFDocument, rgb } = require('pdf-lib');
 const { spawn, spawnSync } = require('child_process');
 const net = require('net');

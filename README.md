@@ -42,9 +42,13 @@ It ships as two apps:
 
 ### Thinkspaces
 
+![A Thinkspace: its PDFs in a strip above the page, and the chat switched to All PDFs](screenshots/thinkspace.png)
+
 A Thinkspace is the reader with several PDFs. Open one and you get a strip of its PDFs above the page. Click one to read it, drop more PDFs on the strip to add them, and switch the chat between **This PDF** and **All PDFs**. Citations open the right PDF at the right page. Each Thinkspace has its own instructions for the AI.
 
 ### ThinkerTex
+
+![ThinkerTex: chat, code and the compiled PDF side by side](screenshots/thinkertex.png)
 
 - Project tabs, so several papers are open at once, each with chat, code and a live PDF preview side by side.
 - Code view and a normal writing view.
@@ -56,6 +60,8 @@ A Thinkspace is the reader with several PDFs. Open one and you get a strip of it
 ---
 
 ## Your AI model
+
+![Settings: connect an AI model](screenshots/settings.png)
 
 Thinker has no model of its own. In **Settings, AI Profiles**, add a profile: Gemini, or any OpenAI-compatible endpoint, with its key. Keys are stored encrypted on your computer. ThinkerTex keeps its own profile, so you set it once there as well.
 
