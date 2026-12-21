@@ -136,6 +136,31 @@ def agent_job(job_id: str):
         return {"state": "error", "error": "That request is no longer running."}
     return job.snapshot(with_result=True)
 
+@app.post("/ocr/page")
+def ocr_page_route(data: dict):
+    from services.ocr import ocr_page
+    try:
+        return ocr_page(data)
+    except Exception as e:
+        print(f"OCR failed: {e}")
+        return {"error": str(e)}
+
+
+@app.get("/ocr/local/status")
+def ocr_local_status():
+    from services.ocr import local_status
+    return local_status()
+
+
+@app.post("/ocr/local/install")
+def ocr_local_install():
+    from services.ocr import local_install
+    try:
+        return local_install()
+    except Exception as e:
+        return {"error": f"Could not download the offline reader: {e}"}
+
+
 @app.post("/agent/cancel")
 def agent_cancel(data: dict):
     stream = _streams.get(str(data.get("requestId") or ""))

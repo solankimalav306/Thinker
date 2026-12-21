@@ -1044,6 +1044,30 @@ function registerIpcHandlers() {
     }
   });
 
+  // Reading a scanned page: one page picture in, its text out (see agent-handler/services/ocr.py).
+  ipcMain.handle('ocr:page', async (_event, data) => {
+    try {
+      const response = await backendPost('/ocr/page', resolveSecrets(data));
+      return { ok: true, result: response.data };
+    } catch (error) {
+      return { ok: false, error: error.message };
+    }
+  });
+  ipcMain.handle('ocr:localStatus', async () => {
+    try {
+      if (!backendIsUp) await backendUp;
+      const response = await axios.get(`${BACKEND_URL}/ocr/local/status`, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 10000 });
+      return response.data;
+    } catch { return { package: false, model: false }; }
+  });
+  ipcMain.handle('ocr:localInstall', async () => {
+    try {
+      if (!backendIsUp) await backendUp;
+      const response = await axios.post(`${BACKEND_URL}/ocr/local/install`, {}, { headers: { 'x-thinker-token': BACKEND_TOKEN }, timeout: 15 * 60 * 1000 });
+      return response.data;
+    } catch (error) { return { error: error.message }; }
+  });
+
   // the chat asks whether the AI has finished starting, to show "AI starting..." until it has
   ipcMain.handle('backend:isReady', () => backendIsUp);
 

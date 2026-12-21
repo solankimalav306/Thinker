@@ -1,5 +1,5 @@
+import { readPages } from "./ocr.js";
 import { buildLinkLayer } from "./pdf-links.js";
-import { pageText } from "./page-text.js";
 import { mostVisiblePage, anchorFromScroll, scrollFromAnchor, scaleAfterWheel, createWheelTurner } from "./page-geometry.js";
 
 export function toPdfSource(path) {
@@ -244,26 +244,16 @@ export class PdfController {
   async startIndexing() {
     if (!this.pdfDoc) return;
 
-    const pagesText = [];
     this.onStatus?.("Getting this document ready for questions\u2026");
-
-    for (let i = 1; i <= this.pdfDoc.numPages; i++) {
-      const page = await this.pdfDoc.getPage(i);
-      const content = await page.getTextContent();
-
-      const text = pageText(content);
-
-      pagesText.push({
-        page: i,
-        text
-      });
-    }
+    const pdfId = await window.electronAPI.getPdfId(this.currentPath);
+    // text pages are read from the file; scanned ones are read from their picture when the person has turned that on
+    const read = await readPages(this.pdfDoc, { pdfId, onStatus: (text) => this.onStatus?.(text) });
 
     // send to backend
-    const pdfId = await window.electronAPI.getPdfId(this.currentPath);
     await window.electronAPI.indexPDF({
       path: this.currentPath,
-      pages: pagesText,
+      pages: read.pages,
+      ocrPages: read.ocr,
       pdfId: pdfId,
       storagePath: this.storagePath
     });

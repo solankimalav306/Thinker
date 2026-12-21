@@ -94,6 +94,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ipcRenderer.on('agent:progress', handler);
     return () => ipcRenderer.removeListener('agent:progress', handler);
   },
+  ocrPage: (data) => ipcRenderer.invoke('ocr:page', data),
+  ocrLocalStatus: () => ipcRenderer.invoke('ocr:localStatus'),
+  ocrLocalInstall: () => ipcRenderer.invoke('ocr:localInstall'),
   isBackendReady: () => ipcRenderer.invoke('backend:isReady'),
   onBackendState: (callback) => {
     const handler = (_event, state) => callback(state);

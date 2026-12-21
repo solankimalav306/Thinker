@@ -10,6 +10,7 @@ from utils.chunking import VERSION, chunk_pages, embed_text
 from db.faiss_store import create_index, save_index, add_vectors
 from db.metadata import save_metadata, load_metadata
 from services.rerank import warm as warm_reranker
+from services import ocr
 
 
 def _current(meta_path):
@@ -51,7 +52,8 @@ def _index(data):
 
     # An index counts as complete only when both files exist; the index is written last.
     # One made by an older version of the chunker is rebuilt, so every document gets the better search.
-    if os.path.exists(index_path) and os.path.exists(meta_path) and _current(meta_path):
+    # (an index built before some scanned pages were read is rebuilt, so their text is searchable too)
+    if os.path.exists(index_path) and os.path.exists(meta_path) and _current(meta_path) and not ocr.pages_to_index(data):
         warm_reranker()
         return {"status": "already indexed", "pdfId": pdf_id}
 
@@ -76,5 +78,6 @@ def _index(data):
     save_index(index, tmp_index_path)
     os.replace(tmp_index_path, index_path)
 
+    ocr.mark_indexed(data)
     warm_reranker()   # load the second-look model while the person starts reading
     return {"status": "indexed", "pdfId": pdf_id, "chunks": len(chunks)}

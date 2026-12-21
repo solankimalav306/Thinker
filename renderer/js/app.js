@@ -46,6 +46,7 @@ import { StickyNotesController } from "./sticky-notes-controller.js";
 import { HistoryController } from "./history-controller.js";
 import { FindController } from "./find-controller.js";
 import { refreshTokenDashboard, setUsagePeriod } from "./token-usage.js";
+import { configureOcr } from "./ocr.js";
 
 const elements = {
   appShell: document.querySelector(".app-shell"),
@@ -871,6 +872,25 @@ async function boot() {
   elements.fitModeSelect.value = "auto";
   registerAllSettings();
   await loadSettings();
+
+  // Reading scanned pages: the AI option uses the chat model; the offline option needs a one-time download, asked first.
+  configureOcr({ getChatConfig: getCurrentChatConfig });
+  onSettingChange(async (key) => {
+    const choice = getSetting("ai.ocr");
+    if (key !== "ai.ocr" || (choice !== "local" && choice !== "auto")) return;
+    const status = await window.electronAPI.ocrLocalStatus();
+    if (status?.model) return;
+    // Auto still works without the download (it uses the AI model); Offline cannot, so it goes back to Off.
+    const fallback = async (note) => { setStatus(note); if (choice === "local") await setSetting("ai.ocr", "off"); };
+    if (!status?.package) return fallback("Offline reading is not available in this build.");
+    if (!window.confirm("Offline reading needs a one-time download of about 60 MB (the OCRia-nano models). Download now?")) {
+      return fallback(choice === "auto" ? "Scanned pages will be read by your AI model." : "Offline reading was not downloaded.");
+    }
+    setStatus("Downloading the offline reader\u2026");
+    const done = await window.electronAPI.ocrLocalInstall();
+    if (done?.model) setStatus("Offline reading is ready.");
+    else await fallback(done?.error || "The download did not finish.");
+  });
 
   const embeddingsStoragePath = await window.electronAPI.getUserDataPath();
 

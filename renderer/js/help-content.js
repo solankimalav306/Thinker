@@ -229,7 +229,7 @@ export const FAQ = [
   },
   {
     q: "Can I open a scanned PDF or a locked one?",
-    a: "Locked PDFs ask for their password, which is never stored. Scanned pages have no text to read yet, so search, chat and selection can't see them; reading and marking up still work."
+    a: "Locked PDFs ask for their password, which is never stored. Scanned pages have no text, so search and chat can't see them until you turn on Read scanned pages in Preferences (AI): either your AI model reads them, or a small offline model on this computer does. Reading and marking up always work."
   },
   {
     q: "How do I start over with the tutorials?",
