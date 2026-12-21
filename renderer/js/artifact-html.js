@@ -1,4 +1,4 @@
-// The pure parts of artifacts: finding them in a reply and checking their citations.
+// The pure parts of artifacts: finding them in a reply and reading their data.
 // (Showing them safely is artifact-view.js and the sandboxed frame.)
 
 const MAX_TITLE = 80;
@@ -11,19 +11,13 @@ const ENTITIES = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"', "&#39;
 const decode = (text) => String(text).replace(/&(?:amp|lt|gt|quot|apos|#39|#x27);/g, (m) => ENTITIES[m] ?? m);
 
 // The kinds an artifact can be (see artifact-spec.js for what each is). Kept in step with that list.
-export const ARTIFACT_KINDS = ["checklist", "steps", "quiz", "flashcards", "table", "chart", "diagram", "timeline", "document", "slides", "page"];
+export const ARTIFACT_KINDS = ["quiz", "flashcards", "table", "timeline"];
 const spec = () => globalThis.TKSpec;
 
-// The kind the model named, or a guess from what it wrote. Only used to label and filter; it never changes how a page is shown.
-export function artifactKind(declared, html) {
+// The kind the model named, or "" when it is not one this app makes (an older reply may name a kind that was removed).
+export function artifactKind(declared) {
   const named = String(declared || "").trim().toLowerCase();
-  if (ARTIFACT_KINDS.includes(named)) return named;
-  const body = String(html || "");
-  if (/class\s*=\s*["'][^"']*\btk-slide\b/i.test(body)) return "slides";
-  if (/class\s*=\s*["'][^"']*\btk-doc\b/i.test(body)) return "document";
-  if (/<svg\b/i.test(body)) return "chart";
-  if (/<table\b/i.test(body)) return "table";
-  return "page";
+  return ARTIFACT_KINDS.includes(named) ? named : "";
 }
 
 // Splits a reply into text and artifact parts. An artifact that was never closed (the reply was cut off)
@@ -45,14 +39,16 @@ export function splitArtifacts(reply) {
     const title = /\btitle\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(match[1]);
     const type = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(match[1]);
     const html = body.trim();
-    const kind = artifactKind(type ? type[1] ?? type[2] : "", html);
+    const kind = artifactKind(type ? type[1] ?? type[2] : "");
     const part = { type: "artifact", title: cleanTitle(title ? title[1] ?? title[2] : ""), html, kind, complete };
     // a kind drawn from data arrives as JSON; what cannot be read is shown as a note, never as a broken card
-    if (spec()?.isLive(kind)) {
+    if (kind && spec()?.isLive(kind)) {
       const parsed = spec().parse(kind, html);
       if (parsed.ok) { part.html = ""; part.spec = parsed.spec; }
-      else if (/<[a-z][\s\S]*>/i.test(html) && !/^\s*[{\[]/.test(html)) { /* written as a page, before these kinds were drawn from data: shown as a page */ }
       else { part.html = ""; part.error = complete ? parsed.error : "This one was cut off before it was finished."; }
+    } else {
+      part.html = "";
+      part.error = "That kind of artifact is no longer made, so it can't be shown.";
     }
     parts.push(part);
     cursor = complete ? closeAt + "</artifact>".length : text.length;
@@ -60,26 +56,6 @@ export function splitArtifacts(reply) {
   }
   if (cursor < text.length) parts.push({ type: "text", text: text.slice(cursor) });
   return parts.filter((p) => p.type === "artifact" || p.text.trim() !== "");
-}
-
-// Every data-cite="Title|page" must name a document and page the answer was actually given. The rest are
-// marked unverified (shown, but not clickable) so a made-up reference can never look real.
-export function validateCitations(html, sources) {
-  const allowed = new Set((sources || []).map((s) => `${String(s.doc).trim().toLowerCase()}|${Number(s.page)}`));
-  const valid = [];
-  let invalid = 0;
-  const out = String(html).replace(/\sdata-cite="([^"]*)"/g, (whole, value) => {
-    const raw = decode(value);
-    const at = raw.lastIndexOf("|");
-    const key = at === -1 ? "" : `${raw.slice(0, at).trim().toLowerCase()}|${parseInt(raw.slice(at + 1), 10)}`;
-    if (at !== -1 && allowed.has(key)) {
-      valid.push({ doc: raw.slice(0, at).trim(), page: parseInt(raw.slice(at + 1), 10) });
-      return whole;
-    }
-    invalid += 1;
-    return ' data-cite-unverified="1" title="This reference could not be checked against the sources"';
-  });
-  return { html: out, valid, invalid };
 }
 
 // Colour tokens passed into the frame, named by the app's own CSS variables.

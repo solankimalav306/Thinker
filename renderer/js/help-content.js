@@ -33,39 +33,22 @@ export const GUIDES = [
       "Open adds a document to the reader. Remove takes it out of the Thinkspace only; the file is never deleted.",
       "A document can be in several Thinkspaces, and a Thinkspace can have ThinkerTex writing projects too.",
       "Ask the chat beside the documents anything across all of them. Citations such as [Safety Bulletin, p. 2] are buttons that open that PDF at that page.",
-      "Ask for a table, timeline, flashcards or a study guide and the answer appears as a styled card. Open it larger, copy it, or export it. A dashed reference means it could not be checked against the sources."
+      "Ask for a table, timeline, flashcards or a study guide and the answer appears as a styled card. Open it larger or copy it. A dashed reference means it could not be checked against the sources."
     ],
     tip: "Deleting a Thinkspace never deletes your PDFs or your writing."
   },
   {
     id: "artifacts",
     icon: "fa-shapes",
-    title: "Keep tables, charts and slides as Artifacts",
-    summary: "Ask in a chat for a table, chart, timeline, flashcards, slides or a one-page summary, then keep it and take it with you.",
+    title: "Quizzes, flashcards, tables and timelines",
+    summary: "Ask in a chat for a quiz, flashcards, a table or a timeline and it appears right in the chat, ready to use.",
     steps: [
-      "Ask for it by name in the reader chat or in a Thinkspace chat, for example: Make a comparison table, or Make slides from this.",
+      "Ask for it by name in the reader chat or in a Thinkspace chat, for example: Quiz me on this chapter, or Make a comparison table.",
       "The answer appears as a card marked AI-generated. Citations on it open the PDF at that page.",
-      "Press the bookmark on the card to keep it. Kept artifacts live under Artifacts on the left, apart from the chat they came from.",
-      "There you can search, filter by kind, rename, link to a Thinkspace, or delete.",
-      "Press the download icon to export as an HTML page, PDF, PNG image, Word document or PowerPoint. A deck also has a Present button: arrow keys move between slides and Escape ends it."
+      "Answer the quiz, flip the cards, sort the table. Your progress is remembered on this computer.",
+      "Press the wand to ask for a change or to make another kind from it, the copy icon to copy it as text, or Open larger to work in a bigger view."
     ],
-    tip: "Charts and slides are drawn from the document, but check the numbers: a model can still get one wrong."
-  },
-  {
-    id: "share",
-    icon: "fa-share-nodes",
-    title: "Share with people on your network",
-    summary: "Let someone on the same Wi-Fi or office network look at an artifact, or work on a LaTeX project with you, live.",
-    steps: [
-      "Open an artifact in Artifacts, or a project in ThinkerTex, and press Share.",
-      "Choose who can reach it and for how long, then press Start sharing. Windows may ask once about the network: choose Private networks.",
-      "Send them the link. Read out a 6-digit code; they type it in on the page. Both are needed.",
-      "For a project you can tick Let people edit this project with me. You then get two codes: the edit code lets someone change the text files and run a build, the view code lets them only watch.",
-      "Everyone types in the same file at once. You see each other's cursors and names, and your project files on your computer always hold the combined result.",
-      "Guests see only that one project's text files and its PDF, never anything else on your computer. Artifacts can only be looked at.",
-      "Press Stop sharing, or close Thinker, and the link stops working at once. Five wrong codes lock that person out for ten minutes."
-    ],
-    tip: "Give the edit code only to people you trust: what they type is compiled on your computer. The connection is plain HTTP on your local network, not encrypted, so never use it on public Wi-Fi."
+    tip: "A dashed reference means it could not be checked against the sources. Check the numbers: a model can still get one wrong."
   },
   {
     id: "tex",

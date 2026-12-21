@@ -28,7 +28,7 @@ export function buildTours(ctx) {
       id: "rail",
       target: ".activity-bar",
       title: "Your toolbox",
-      body: "Your tools are here: Reader for PDFs, Thinkspaces to group them, ThinkerTex for writing LaTeX, and Artifacts for tables, charts and slides you keep. The panels for an open PDF (Contents, Notes and the rest) are tabs inside the reader.",
+      body: "Your tools are here: Reader for PDFs, Thinkspaces to group them, and ThinkerTex for writing LaTeX. The panels for an open PDF (Contents, Notes and the rest) are tabs inside the reader.",
       placement: "right"
     },
     {

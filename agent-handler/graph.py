@@ -615,7 +615,7 @@ Return ONLY the intent label (one of: ask, define, highlight, note, mindmap, sea
         kinds = ", ".join(ARTIFACT_KINDS)
         prompt = prompt.replace(
             "Critical rules:",
-            f'- "artifact"  : The user asks you to MAKE something visual or interactive from the content: a checklist or to-do list, steps or a plan, a quiz, flashcards, a table, a chart, a diagram, a timeline, slides, a report document or a web page. Answer as artifact:<kind> where <kind> is one of: {kinds}.\n\nCritical rules:',
+            f'- "artifact"  : The user asks you to MAKE something visual or interactive from the content: a quiz, flashcards, a table or a timeline. Answer as artifact:<kind> where <kind> is one of: {kinds}.\n\nCritical rules:',
         ).replace("mindmap, search, comment). No other text.", "mindmap, search, comment, artifact:<kind>). No other text.")
     
     # Construct multi-modal content if parts are present
@@ -784,7 +784,7 @@ def ask_node(state: AgentState):
 def artifact_node(state: AgentState):
     """Make the artifact that was asked for: its own instructions, its own checks, one repair at most."""
     llm = create_llm(state)
-    kind = state.get("artifact_kind") or "document"
+    kind = state.get("artifact_kind") or "table"
     context = "\n".join(state["rag_chunks"])
 
     cache = normalize_knowledge_cache(load_knowledge_cache(state.get("storage_path"), cache_id(state)))

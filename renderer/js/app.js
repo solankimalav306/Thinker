@@ -28,7 +28,6 @@ import { createOnboarding, TASKS, progress, nextTask } from "./onboarding.js";
 import { renderHelp, openGuide } from "./help.js";
 import { renderAbout } from "./about.js";
 import { createSpaces } from "./spaces.js";
-import { createArtifactsLibrary } from "./artifacts-library.js";
 import { createTexStudio } from "./tex-studio.js";
 import { loadSettings, getSetting, setSetting, onSettingChange } from "./settings-registry.js";
 import { registerAllSettings } from "./settings-definitions.js";
@@ -75,9 +74,6 @@ const elements = {
   texScreen: document.getElementById("tex-screen"),
   texRoot: document.getElementById("tex-root"),
   spacesScreen: document.getElementById("spaces-screen"),
-  artifactsScreen: document.getElementById("artifacts-screen"),
-  artifactsContent: document.getElementById("artifacts-content"),
-  navArtifacts: document.getElementById("nav-artifacts"),
   spacesContent: document.getElementById("spaces-content"),
   spaceRow: document.getElementById("space-row"),
   navSettings: document.getElementById("nav-settings"),
@@ -237,15 +233,15 @@ let stickyPlacementPoint = null;
 let chatVisible = window.innerWidth >= 1360;
 let apiProfiles = [];
 const tabViewState = new Map();
-// Open Thinkspaces, ThinkerTex projects and artifacts sit in the tab strip next to the PDFs.
+// Open Thinkspaces and ThinkerTex projects sit in the tab strip next to the PDFs.
 const itemTabs = []; // { key, kind, id, title }
 let activeItemKey = null;
-const ITEM_VIEW = { space: "spaces", tex: "tex", artifact: "artifacts" };
-const ITEM_ICON = { space: "fa-layer-group", tex: "fa-pen-nib", artifact: "fa-shapes" };
-const ITEM_NAME = { space: "Thinkspace", tex: "project", artifact: "artifact" };
-const itemOpeners = { open: {}, list: {} }; // filled in once the three areas exist
+const ITEM_VIEW = { space: "spaces", tex: "tex" };
+const ITEM_ICON = { space: "fa-layer-group", tex: "fa-pen-nib" };
+const ITEM_NAME = { space: "Thinkspace", tex: "project" };
+const itemOpeners = { open: {}, list: {} }; // filled in once the two areas exist
 
-// The three areas tell us which item they are showing: an item, or null for their list page.
+// The two areas tell us which item they are showing: an item, or null for their list page.
 function onItem({ kind, id, title, gone }) {
   const key = id ? `${kind}:${id}` : null;
   if (gone && key) {
@@ -268,7 +264,7 @@ function closeItemTab(item) {
   if (at > -1) itemTabs.splice(at, 1);
   if (activeItemKey === item.key) {
     activeItemKey = null;
-    itemOpeners.list[item.kind]?.(); // leaves the project/space/artifact and shows that area's list
+    itemOpeners.list[item.kind]?.(); // leaves the project/space and shows that area's list
   } else {
     renderTabs();
   }
@@ -320,7 +316,6 @@ function syncLayoutToggles() {
   elements.settingsScreen.classList.toggle("visible", currentView === "settings");
   elements.helpScreen.classList.toggle("visible", currentView === "help");
   elements.spacesScreen.classList.toggle("visible", currentView === "spaces");
-  elements.artifactsScreen.classList.toggle("visible", currentView === "artifacts");
   elements.texScreen.classList.toggle("visible", currentView === "tex");
   elements.readerLayout.classList.toggle("visible", isReader);
   elements.readerLayout.classList.toggle("sidebar-hidden", !showSidebar);
@@ -335,7 +330,6 @@ function syncLayoutToggles() {
   elements.navSettings.classList.toggle("active", currentView === "settings");
   elements.navHelp.classList.toggle("active", currentView === "help");
   elements.navSpaces.classList.toggle("active", currentView === "spaces");
-  elements.navArtifacts.classList.toggle("active", currentView === "artifacts");
   elements.navTex.classList.toggle("active", currentView === "tex");
   elements.navOutline.classList.toggle("active", showSidebar && sidebarPanel === "outline");
   elements.navThumbs.classList.toggle("active", showSidebar && sidebarPanel === "thumbs");
@@ -385,12 +379,6 @@ function showWelcome() {
 
 function showTex() {
   currentView = "tex";
-  syncLayoutToggles();
-  renderTabs();
-}
-
-function showArtifacts() {
-  currentView = "artifacts";
   syncLayoutToggles();
   renderTabs();
 }
@@ -1739,22 +1727,8 @@ async function boot() {
   });
   elements.navSpaces.addEventListener("click", () => spaces.showList());
 
-  // Artifacts
-  const artifactsLibrary = createArtifactsLibrary({
-    container: elements.artifactsContent,
-    openPdfAt: async (path, page) => {
-      await openTab(path);
-      window.dispatchEvent(new CustomEvent("navigate-pdf-page", { detail: { page } }));
-    },
-    setStatus,
-    go: showArtifacts,
-    onItem
-  });
-  itemOpeners.open = { space: (id) => spaces.showDetail(id), tex: (id) => texStudio.openProject(id), artifact: (id) => artifactsLibrary.open(id) };
-  itemOpeners.list = { space: () => spaces.showList(), tex: () => texStudio.showHome(), artifact: () => artifactsLibrary.showList() };
-  elements.navArtifacts.addEventListener("click", () => artifactsLibrary.showList());
-  // "Open in a tab" on an artifact card in any chat
-  window.addEventListener("thinker:open-artifact", (event) => artifactsLibrary.openDraft(event.detail));
+  itemOpeners.open = { space: (id) => spaces.showDetail(id), tex: (id) => texStudio.openProject(id) };
+  itemOpeners.list = { space: () => spaces.showList(), tex: () => texStudio.showHome() };
   window.addEventListener("thinker:home-shown", () => spaces.refreshHome().catch(() => {}));
   spaces.refreshHome().catch(() => {});
   renderAbout(document.getElementById("settings-about"));
