@@ -46,6 +46,7 @@
     "renderer/js/tex-studio.js",
     "renderer/js/tex-agent.js",
     "renderer/js/tex-agent-core.js",
+    "renderer/js/tex-agent-loop.js",
     "renderer/js/tex-blocks.js",
     "renderer/js/visual-editor.js",
     "renderer/js/highlight-match.js",
