@@ -80,7 +80,7 @@ body {
   position: absolute;
   inset: 0;
   background: var(--accent);
-  opacity: 0.55;
+  opacity: 0.28;
   -webkit-mask: url("../assets/thinkertex-atom.png") center / contain no-repeat;
   mask: url("../assets/thinkertex-atom.png") center / contain no-repeat;
 }
