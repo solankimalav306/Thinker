@@ -28,7 +28,6 @@
     "tex-projects.js",
     "tex-templates.js",
     "renderer/thinkertex.html",
-    "renderer/assets/**/*",
     "renderer/css/tokens.css",
     "renderer/css/base.css",
     "renderer/css/components.css",
@@ -61,7 +60,11 @@
     "renderer/vendor/pdfjs/**/*",
     "renderer/vendor/fontawesome/**/*",
     "renderer/vendor/fonts/**/*",
-    "renderer/vendor/code-editor/**/*"
+    "renderer/vendor/code-editor/**/*",
+    "renderer/assets/thinkertex-logo.png",
+    "renderer/assets/brand/thinkertex-icon-256.png",
+    "renderer/assets/brand/thinkertex-icon-512.png",
+    "renderer/assets/logo.png"
   ],
   "extraResources": [
     {
@@ -86,7 +89,7 @@
         ]
       }
     ],
-    "icon": "build/icon.ico"
+    "icon": "build/thinkertex.ico"
   },
   "nsis": {
     "oneClick": false,

@@ -38,7 +38,7 @@ function createWindow() {
     height: 840,
     minWidth: 960,
     minHeight: 620,
-    icon: path.join(__dirname, 'renderer/assets/brand/app-icon-256.png'),
+    icon: path.join(__dirname, 'renderer/assets/brand/thinkertex-icon-256.png'),
     backgroundColor: TITLEBAR_THEMES[theme].color,
     titleBarStyle: 'hidden',
     titleBarOverlay: TITLEBAR_THEMES[theme],
