@@ -51,33 +51,6 @@
   font-size: var(--text-sm);
 }
 
-.space-dot {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--space-color, var(--primary));
-}
-
-.space-dot.big {
-  width: 22px;
-  height: 22px;
-  margin-top: 10px;
-}
-
-.space-titlebox {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.space-head:has(.space-titlebox) {
-  justify-content: flex-start;
-  align-items: flex-start;
-}
-
 .space-name-input {
   width: 100%;
   padding: 2px var(--space-2);
@@ -101,27 +74,6 @@
   outline: none;
 }
 
-.space-desc-input {
-  width: 100%;
-  padding: var(--space-2);
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  resize: vertical;
-}
-
-.space-desc-input:hover {
-  border-color: var(--border);
-}
-
-.space-desc-input:focus {
-  border-color: var(--primary);
-  background: var(--surface);
-  outline: none;
-}
-
 .space-actions {
   position: relative;
   display: flex;
@@ -129,75 +81,10 @@
   gap: var(--space-2);
 }
 
-.space-section {
-  padding: var(--space-5);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-}
-
-.space-list {
-  display: flex;
-  flex-direction: column;
-  margin-top: var(--space-3);
-}
-
 .space-list-empty,
 .space-empty-line {
   padding: var(--space-4) 0;
   color: var(--text-3);
-  font-size: var(--text-sm);
-}
-
-.space-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--border);
-}
-
-.space-row:first-child {
-  border-top: 0;
-}
-
-.space-row-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--danger, #dc2626) 14%, var(--surface));
-  color: var(--danger, #dc2626);
-}
-
-.space-row-icon.tex {
-  background: color-mix(in srgb, var(--primary) 16%, var(--surface));
-  color: var(--primary);
-}
-
-.space-row-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.space-row-text strong,
-.space-row-text small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.space-row-text small {
-  color: var(--text-3);
-}
-
-.space-row .btn {
-  flex: none;
-  min-height: 30px;
   font-size: var(--text-sm);
 }
 
@@ -230,10 +117,6 @@
   border-color: var(--space-color, var(--primary));
   box-shadow: var(--shadow-2);
   transform: translateY(-1px);
-}
-
-.space-card .space-dot {
-  margin-top: 4px;
 }
 
 .space-card-text {
@@ -298,46 +181,6 @@
   color: var(--danger, #dc2626);
 }
 
-.space-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  min-width: 240px;
-  max-width: 360px;
-  margin-top: var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-3);
-}
-
-.space-menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-}
-
-.space-menu-item:hover {
-  background: var(--sunken);
-}
-
-.space-menu-empty {
-  padding: var(--space-3);
-  color: var(--text-3);
-  font-size: var(--text-sm);
-}
-
 .home-row-actions {
   display: flex;
   gap: var(--space-2);
@@ -354,61 +197,9 @@
   justify-content: space-between;
 }
 
-@media (max-width: 760px) {
-  .space-head {
-    flex-direction: column;
-  }
-
-  .space-row {
-    flex-wrap: wrap;
-  }
-
-  .space-row-text {
-    flex-basis: calc(100% - 60px);
-  }
-}
-
 /* ---------- Thinkspace page with its chat ---------- */
 .space-page {
   width: min(1240px, 100%);
-}
-
-.space-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
-  align-items: start;
-}
-
-.space-main {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  min-width: 0;
-}
-
-.space-chat-card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 420px;
-  max-height: 640px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-}
-
-@media (min-width: 1100px) {
-  .space-layout {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 440px);
-  }
-
-  .space-chat-card {
-    position: sticky;
-    top: var(--space-4);
-    height: min(720px, calc(100vh - 140px));
-    max-height: none;
-  }
 }
 
 .sc-root {
@@ -749,48 +540,6 @@
   text-align: center;
 }
 
-.art-present {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #05050c;
-}
-
-.art-present-stage {
-  flex: none;
-  width: 960px;
-  height: 540px;
-  margin-bottom: 56px;
-  transform-origin: center center;
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.art-present-stage .art-iframe {
-  display: block;
-  border: 0;
-}
-
-.art-present-bar {
-  position: absolute;
-  bottom: 10px;
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  transform: translateX(-50%);
-  color: #c9c7e6;
-}
-
-.art-present-count {
-  min-width: 64px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
 /* the same cards inside the single-document chat */
 .bot-msg.bot-artifact-reply {
   display: flex;
@@ -875,3 +624,241 @@ body.hide-token-counter .token-tracker {
 
 .sc-msg.user { position: relative; margin-bottom: 26px; }
 .sc-msg.user > .sc-actions.user { position: absolute; right: 4px; top: 100%; margin-top: 4px; }
+
+/* ---------- The Thinkspace start page (a Thinkspace with no PDFs yet) ---------- */
+.space-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-8, 40px) var(--space-5);
+  border: 2px dashed var(--border-strong, var(--border));
+  border-radius: var(--radius-xl);
+  color: var(--text-2);
+  text-align: center;
+}
+
+.space-drop > i {
+  font-size: 2rem;
+  color: var(--primary);
+}
+
+.space-drop h3,
+.space-drop p {
+  margin: 0;
+}
+
+.space-page.dropping .space-drop {
+  border-color: var(--primary);
+  background: var(--sunken);
+}
+
+/* ---------- The Thinkspace strip: the Reader's PDFs, above the page ---------- */
+.space-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 38px;
+  padding: 4px var(--space-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--sunken);
+}
+
+.space-strip[hidden],
+.space-strip.off,
+.app-shell.home-mode .space-strip {
+  display: none;
+}
+
+.space-strip.dropping {
+  outline: 2px dashed var(--primary);
+  outline-offset: -4px;
+}
+
+.space-strip-icon {
+  color: var(--primary);
+}
+
+.space-strip-name,
+.space-strip-name-input {
+  flex: none;
+  max-width: 200px;
+  padding: 2px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-strip-name:hover {
+  border-color: var(--border);
+}
+
+.space-strip-name-input {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.space-strip-docs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-1);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.space-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  max-width: 220px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.space-chip.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.space-chip.missing {
+  opacity: 0.55;
+}
+
+.space-chip-open,
+.space-chip-remove {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.space-chip-open {
+  min-width: 0;
+  padding: 3px var(--space-2) 3px var(--space-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.space-chip-remove {
+  padding: 3px var(--space-2) 3px 0;
+  font-size: 0.7rem;
+  opacity: 0;
+}
+
+.space-chip:hover .space-chip-remove,
+.space-chip:focus-within .space-chip-remove {
+  opacity: 0.8;
+}
+
+.space-chip-remove:hover {
+  opacity: 1;
+}
+
+.space-strip-menu {
+  position: fixed;
+  z-index: 700;
+  display: flex;
+  flex-direction: column;
+  min-width: 240px;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+
+.space-strip-menu-item {
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.space-strip-menu-item:hover {
+  background: var(--sunken);
+}
+
+.space-strip-menu-item.danger {
+  color: var(--danger);
+}
+
+/* ---------- The chat panel: This PDF / All PDFs ---------- */
+.chat-scope {
+  display: flex;
+  gap: 2px;
+  margin-top: var(--space-3);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--sunken);
+}
+
+.chat-scope[hidden] {
+  display: none;
+}
+
+.chat-scope-btn {
+  flex: 1;
+  padding: 5px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.chat-scope-btn.active {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+
+.sc-root-host {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-container.scope-space .sc-root-host {
+  display: flex;
+}
+
+.chat-container.scope-space .conversation-bar,
+.chat-container.scope-space .chat-list,
+.chat-container.scope-space .chat-history,
+.chat-container.scope-space .chat-input-row {
+  display: none !important;
+}
+
+.sc-ins {
+  font-size: var(--text-sm);
+  color: var(--text-2);
+}
+
+.sc-ins summary {
+  cursor: pointer;
+}
+
+.sc-ins-text {
+  width: 100%;
+  margin-top: var(--space-1);
+  resize: vertical;
+}

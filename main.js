@@ -364,6 +364,19 @@ function registerIpcHandlers() {
     return canceled ? [] : filePaths;
   });
 
+  // every PDF directly inside a folder the person picks (not its sub-folders)
+  ipcMain.handle('dialog:pickPdfFolder', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    if (canceled || !filePaths[0]) return [];
+    try {
+      const names = await fsPromises.readdir(filePaths[0]);
+      return names.filter((n) => /\.pdf$/i.test(n)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).slice(0, 200).map((n) => path.join(filePaths[0], n));
+    } catch {
+      return [];
+    }
+  });
+
   ipcMain.handle('dialog:saveTextFile', async (event, payload) => {
     try {
       const win = BrowserWindow.fromWebContents(event.sender);

@@ -1,4 +1,4 @@
-// Ask a whole Thinkspace: one chat that reads every PDF in it together.
+// Ask all the PDFs of a Thinkspace: one chat that reads them together (the "All PDFs" side of the Reader chat).
 // Answers cite [Document title, page N]; those become buttons that open that document at that page.
 import { getApiProfiles, getActiveApiProfileId } from "./state.js";
 import { friendlyAgentError, timeAgo, splitCitations } from "./chat-groups.js";
@@ -66,7 +66,7 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
 
   const head = el("div", "sc-head");
   const title = el("div", "sc-title");
-  title.append(el("strong", "", "Ask this Thinkspace"), el("small", "", docs.length ? `Reads ${docs.length} document${docs.length === 1 ? "" : "s"} together` : "Add PDFs to start"));
+  title.append(el("strong", "", "All PDFs"), el("small", "", docs.length ? `Reads ${docs.length} PDF${docs.length === 1 ? "" : "s"} together` : "Add PDFs to start"));
   const controls = el("div", "sc-controls");
   const convoSelect = el("select", "sc-select");
   convoSelect.setAttribute("aria-label", "Chat");
@@ -77,7 +77,33 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
   modeSelect.addEventListener("change", () => { mode = modeSelect.value; });
   const newChat = button("New", "btn", "fa-plus", () => startNew(), "Start a new chat");
   controls.append(convoSelect, newChat, modeSelect);
-  head.append(title, controls);
+  // one field of instructions for this Thinkspace's chats, kept as a single instruction of the Thinkspace
+  const insBox = el("details", "sc-ins");
+  insBox.append(el("summary", "", "Instructions for this Thinkspace"));
+  const insText = el("textarea", "sc-ins-text");
+  insText.rows = 3;
+  insText.maxLength = 2000;
+  insText.placeholder = "Optional. For example: answer in Spanish, or: treat the 2024 bulletin as the newest rules.";
+  insText.setAttribute("aria-label", "Instructions for this Thinkspace");
+  insBox.append(insText);
+  let insRow = null;
+  api.listInstructions?.("workspace", space.id).then((rows) => {
+    insRow = (rows || [])[0] || null;
+    insText.value = insRow?.body || "";
+    if (insText.value) insBox.open = false;
+  }).catch(() => {});
+  insText.addEventListener("blur", async () => {
+    const body = insText.value.trim();
+    if (!api.saveInstruction) return;
+    if (!body) {
+      if (insRow) { await api.deleteInstruction(insRow.id); insRow = null; setStatus("Thinkspace instructions cleared."); }
+      return;
+    }
+    if (insRow && insRow.body === body) return;
+    insRow = await api.saveInstruction({ id: insRow?.id, scope: "workspace", scopeId: space.id, title: "Thinkspace instructions", body, enabled: true });
+    setStatus("Thinkspace instructions saved.");
+  });
+  head.append(title, controls, insBox);
 
   const messages = el("div", "sc-messages");
   messages.setAttribute("aria-live", "polite");
@@ -86,8 +112,8 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
   const form = el("form", "sc-form");
   const input = el("textarea", "sc-input");
   input.rows = 2;
-  input.placeholder = docs.length ? "Ask something across your documents, for example: where do these disagree?" : "Add PDFs to this Thinkspace first";
-  input.setAttribute("aria-label", "Ask this Thinkspace");
+  input.placeholder = docs.length ? "Ask across all the PDFs, for example: where do these disagree?" : "Add PDFs to this Thinkspace first";
+  input.setAttribute("aria-label", "Ask all the PDFs in this Thinkspace");
   input.disabled = !docs.length;
   const send = button("", "btn primary sc-send", "fa-arrow-up", null, "Send");
   send.type = "submit";
@@ -180,9 +206,9 @@ export function createSpaceChat(root, { api = window.electronAPI, space, openPdf
     messages.textContent = "";
     if (!entries.length) {
       const box = el("div", "sc-welcome");
-      box.append(el("h3", "", docs.length ? "Ask across all your documents" : "No documents yet"));
+      box.append(el("h3", "", docs.length ? "Ask across all your PDFs" : "No PDFs yet"));
       box.append(el("p", "", docs.length
-        ? "I read the PDFs in this Thinkspace together. Ask which one says something, where they disagree, or for a comparison. Answers name the document and page, and you can click them to jump there."
+        ? "I read the PDFs in this Thinkspace together. Ask which one says something, where they disagree, or for a comparison. Answers name the PDF and page; click one to read it there."
         : "Add PDFs to this Thinkspace, then ask questions that span them."));
       if (docs.length) {
         const ideas = el("div", "sc-ideas");

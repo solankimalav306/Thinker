@@ -98,6 +98,8 @@
         </div>
       </header>
 
+      <div class="space-strip off" id="space-strip" hidden aria-label="This Thinkspace"></div>
+
       <section class="control-strip" id="control-strip" style="display: none;">
         <div id="pen-controls" class="tool-controls">
           <label>Pen colour <input type="color" id="pen-color" value="#222222"></label>
@@ -451,8 +453,13 @@
             <button id="chat-close-btn" class="btn icon-btn" title="Close chat"><i class="fa-solid fa-xmark"></i></button>
           </div>
         </div>
+        <div class="chat-scope" id="chat-scope" role="group" aria-label="What the chat reads" hidden>
+          <button type="button" class="chat-scope-btn active" id="chat-scope-pdf" aria-pressed="true">This PDF</button>
+          <button type="button" class="chat-scope-btn" id="chat-scope-space" aria-pressed="false">All PDFs</button>
+        </div>
         <div class="conversation-bar" id="conversation-bar"></div>
       </div>
+      <div class="sc-root-host" id="space-chat-root"></div>
       <div class="chat-list" id="chat-list" hidden></div>
 
       <div class="chat-history" id="chat-history"></div>

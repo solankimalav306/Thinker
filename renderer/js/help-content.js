@@ -26,16 +26,16 @@ export const GUIDES = [
     id: "spaces",
     icon: "fa-layer-group",
     title: "Group your work in a Thinkspace",
-    summary: "Keep related PDFs and writing projects together, for a paper, a course or a case.",
+    summary: "A Thinkspace is the Reader with several PDFs, for a paper, a course or a case. Ask across all of them.",
     steps: [
-      "Click Spaces on the left, then New Thinkspace. Give it a name; click the name any time to change it.",
-      "Choose Add PDFs, or drop PDF files onto the page. Use the arrows to put them in the order you want.",
-      "Open adds a document to the reader. Remove takes it out of the Thinkspace only; the file is never deleted.",
-      "A document can be in several Thinkspaces, and a Thinkspace can have ThinkerTex writing projects too.",
-      "Ask the chat beside the documents anything across all of them. Citations such as [Safety Bulletin, p. 2] are buttons that open that PDF at that page.",
-      "Ask for a table, timeline, flashcards or a study guide and the answer appears as a styled card. Open it larger or copy it. A dashed reference means it could not be checked against the sources."
+      "Click Spaces on the left, then New Thinkspace. Drop your PDFs on the page, or choose Add PDFs or Open a folder.",
+      "The Reader opens with a strip above the page that lists the PDFs. Click one to read it; the plus adds more, and the cross on a PDF takes it out of the Thinkspace only. The file is never deleted.",
+      "In the chat on the right, switch between This PDF and All PDFs. All PDFs reads every PDF in the Thinkspace together.",
+      "Answers name the PDF and page, such as [Safety Bulletin, p. 2]. Click one and that PDF opens at that page, right there in the Reader.",
+      "Ask for a quiz, flashcards, a table or a timeline and it appears as a card in the chat.",
+      "Instructions for this Thinkspace (under All PDFs) are one note the AI follows in every chat of this Thinkspace. The three dots on the strip rename or delete it, or open its writing project in ThinkerTex."
     ],
-    tip: "Deleting a Thinkspace never deletes your PDFs or your writing."
+    tip: "A PDF can be in several Thinkspaces. Deleting a Thinkspace never deletes your PDFs or your writing."
   },
   {
     id: "artifacts",

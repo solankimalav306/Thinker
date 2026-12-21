@@ -28,6 +28,8 @@ import { createOnboarding, TASKS, progress, nextTask } from "./onboarding.js";
 import { renderHelp, openGuide } from "./help.js";
 import { renderAbout } from "./about.js";
 import { createSpaces } from "./spaces.js";
+import { createSpaceStrip } from "./space-strip.js";
+import { createSpaceChat } from "./space-chat.js";
 import { createTexStudio } from "./tex-studio.js";
 import { loadSettings, getSetting, setSetting, onSettingChange } from "./settings-registry.js";
 import { registerAllSettings } from "./settings-definitions.js";
@@ -70,6 +72,12 @@ const elements = {
   welcomeSettingsBtn: document.getElementById("welcome-settings-btn"),
   navHome: document.getElementById("nav-home"),
   navReader: document.getElementById("nav-reader"),
+  spaceStrip: document.getElementById("space-strip"),
+  chatScope: document.getElementById("chat-scope"),
+  chatScopePdf: document.getElementById("chat-scope-pdf"),
+  chatScopeSpace: document.getElementById("chat-scope-space"),
+  spaceChatRoot: document.getElementById("space-chat-root"),
+  chatPanel: document.getElementById("chat-panel"),
   navSpaces: document.getElementById("nav-spaces"),
   navTex: document.getElementById("nav-tex"),
   texScreen: document.getElementById("tex-screen"),
@@ -317,6 +325,7 @@ function syncLayoutToggles() {
   elements.settingsScreen.classList.toggle("visible", currentView === "settings");
   elements.helpScreen.classList.toggle("visible", currentView === "help");
   elements.spacesScreen.classList.toggle("visible", currentView === "spaces");
+  elements.spaceStrip.classList.toggle("off", !(isReader));
   elements.texScreen.classList.toggle("visible", currentView === "tex");
   elements.readerLayout.classList.toggle("visible", isReader);
   elements.readerLayout.classList.toggle("sidebar-hidden", !showSidebar);
@@ -561,6 +570,7 @@ function renderTabs(
   addTab.innerHTML = '<i class="fa-solid fa-plus"></i>';
   addTab.addEventListener("click", onAdd);
   elements.pdfTabs.appendChild(addTab);
+  window.dispatchEvent(new CustomEvent("thinker:tabs-rendered"));
 }
 
 function parentFolder(path) {
@@ -1711,17 +1721,76 @@ async function boot() {
   document.addEventListener("visibilitychange", () => { if (document.hidden) texStudio.flush(); });
   window.addEventListener("thinker:status", (event) => setStatus(String(event.detail || "")));
 
-  // Thinkspaces
+  // Thinkspaces: the Reader with several PDFs. The strip above the page lists them, and the chat can answer from
+  // this PDF or from all of them.
+  let activeSpace = null;
+  let chatScope = "pdf";
+  let mountedSpaceKey = "";
+
+  const openPdfAt = async (path, page) => {
+    await openTab(path);
+    window.dispatchEvent(new CustomEvent("navigate-pdf-page", { detail: { page } }));
+  };
+
+  function syncChatScope() {
+    const has = Boolean(activeSpace);
+    elements.chatScope.hidden = !has;
+    if (!has) chatScope = "pdf";
+    const inSpace = has && chatScope === "space";
+    elements.chatPanel.classList.toggle("scope-space", inSpace);
+    elements.chatScopePdf.classList.toggle("active", !inSpace);
+    elements.chatScopeSpace.classList.toggle("active", inSpace);
+    elements.chatScopePdf.setAttribute("aria-pressed", String(!inSpace));
+    elements.chatScopeSpace.setAttribute("aria-pressed", String(inSpace));
+    if (has) {
+      const n = activeSpace.documents.filter((d) => d.path).length;
+      elements.chatScopeSpace.textContent = `All PDFs (${n})`;
+    }
+    if (inSpace) {
+      // rebuild only when the Thinkspace or its PDFs changed, so a chat in progress is not reset
+      const key = `${activeSpace.id}|${activeSpace.documents.map((d) => d.id).join(",")}`;
+      if (key !== mountedSpaceKey) {
+        mountedSpaceKey = key;
+        createSpaceChat(elements.spaceChatRoot, { space: activeSpace, openPdfAt, setStatus });
+      }
+    }
+  }
+
+  const spaceStrip = createSpaceStrip({
+    root: elements.spaceStrip,
+    openPdf: (path) => openTab(path),
+    openProject: (id) => texStudio.openProject(id),
+    newProject: (workspaceId) => texStudio.showNewProject(workspaceId),
+    setStatus,
+    getActivePath: () => activeTabPath,
+    onChanged: (space) => { activeSpace = space; syncChatScope(); },
+    onLeave: ({ deleted } = {}) => {
+      activeSpace = null;
+      mountedSpaceKey = "";
+      elements.spaceChatRoot.textContent = "";
+      syncChatScope();
+      if (deleted) spaces.refreshHome().catch(() => {});
+    }
+  });
+  window.addEventListener("thinker:tabs-rendered", () => spaceStrip.refresh());
+  elements.chatScopePdf.addEventListener("click", () => { chatScope = "pdf"; syncChatScope(); });
+  elements.chatScopeSpace.addEventListener("click", () => { chatScope = "space"; syncChatScope(); });
+
   const spaces = createSpaces({
     container: elements.spacesContent,
     homeRow: elements.spaceRow,
-    openPdf: (path) => openTab(path),
-    openPdfAt: async (path, page) => {
-      await openTab(path);
-      window.dispatchEvent(new CustomEvent("navigate-pdf-page", { detail: { page } }));
+    enter: async (space) => {
+      activeSpace = space;
+      mountedSpaceKey = "";
+      spaceStrip.show(space);
+      chatScope = "space";
+      syncChatScope();
+      const inSpace = space.documents.find((d) => d.path && d.path === activeTabPath);
+      const first = inSpace || space.documents.find((d) => d.path);
+      if (first) await openTab(first.path);
+      showReader();
+      if (!chatVisible) elements.navChat.click();
     },
-    openProject: (id) => texStudio.openProject(id),
-    newProject: (workspaceId) => texStudio.showNewProject(workspaceId),
     setStatus,
     go: showSpaces,
     onItem

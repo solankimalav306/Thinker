@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   openPDF: () => ipcRenderer.invoke('dialog:openPDF'),
   pickPdfs: () => ipcRenderer.invoke('dialog:pickPdfs'),
+  pickPdfFolder: () => ipcRenderer.invoke('dialog:pickPdfFolder'),
 
   // ThinkerTex (every call answers { ok, value } or { ok: false, error })
   tex: {
