@@ -1,0 +1,90 @@
+# Builds the macOS installers (.dmg) for Thinker and ThinkerTex on GitHub's Mac machines, one set per chip.
+# Run it by hand: GitHub -> Actions -> "Build macOS installers" -> Run workflow. The .dmg files are attached to the run.
+#
+# Signing: without secrets the apps are signed "ad hoc" (they run, but macOS warns on first open).
+# To sign and notarize, add these repository secrets: CSC_LINK (a base64 .p12 Developer ID certificate), CSC_KEY_PASSWORD,
+# APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID.
+name: Build macOS installers
+
+on:
+  workflow_dispatch:
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # the backend is compiled for the chip it is built on, so each chip needs its own machine
+          - { runner: macos-14, arch: arm64 }        # Apple Silicon
+          - { runner: macos-15-intel, arch: x64 }    # Intel (if GitHub renames this label, use the current Intel Mac runner)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: agent-handler/requirements.txt
+
+      - name: Compile the backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r agent-handler/requirements.txt pyinstaller
+          mkdir -p build-pyi/work
+          pyinstaller backend.spec --noconfirm --distpath build-pyi/dist --workpath build-pyi/work
+          test -x build-pyi/dist/backend/backend
+          mv build-pyi/dist/backend backend-bundle
+
+      - name: Install JavaScript packages
+        run: npm ci
+
+      - name: Signing options
+        id: sign
+        env:
+          HAS_CERT: ${{ secrets.CSC_LINK != '' }}
+          HAS_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_SPECIFIC_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+        run: |
+          if [ "$HAS_CERT" != "true" ]; then
+            echo "args=-c.mac.identity=- -c.mac.hardenedRuntime=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_NOTARY" = "true" ]; then
+            echo "args=-c.mac.notarize=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "args=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Thinker
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx electron-builder --mac --${{ matrix.arch }} ${{ steps.sign.outputs.args }}
+
+      - name: Fetch the LaTeX engine
+        run: TECTONIC_TARGET=darwin-${{ matrix.arch }} node scripts/fetch-tectonic.js
+
+      - name: Build ThinkerTex
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: npx electron-builder --mac --${{ matrix.arch }} --config electron-builder.thinkertex.json ${{ steps.sign.outputs.args }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thinker-macos-${{ matrix.arch }}
+          path: |
+            dist/*.dmg
+            dist-thinkertex/*.dmg
+          if-no-files-found: error

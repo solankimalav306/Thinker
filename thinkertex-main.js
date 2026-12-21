@@ -2,6 +2,10 @@
 // viewer) but has its own window, its own data folder and its own installer.
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const { tectonicName } = require('./platform-paths');
+const { installAppMenu } = require('./app-menu');
+const { chromeOptions, recolorChrome } = require('./window-chrome');
 
 // A separate data folder, so the two apps never fight over the same files. This must come before anything reads it.
 app.setName('ThinkerTex');
@@ -42,8 +46,7 @@ function createWindow() {
     minHeight: 620,
     icon: path.join(__dirname, 'renderer/assets/brand/thinkertex-icon-256.png'),
     backgroundColor: TITLEBAR_THEMES[theme].color,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: TITLEBAR_THEMES[theme],
+    ...chromeOptions(TITLEBAR_THEMES[theme]),
     webPreferences: {
       preload: path.join(__dirname, 'thinkertex-preload.js'),
       contextIsolation: true,
@@ -83,9 +86,11 @@ if (!gotTheLock) {
     else createWindow();
   });
   app.on('open-url', (event, url) => { event.preventDefault(); handleLink(url); });
+  // macOS keeps the app running with no window; clicking the Dock icon brings one back
+  app.on('activate', () => { if (app.isReady() && !mainWindow) createWindow(); });
 
   app.whenReady().then(() => {
-    if (app.isPackaged) Menu.setApplicationMenu(null);
+    installAppMenu({ Menu, isPackaged: app.isPackaged });
     if (process.defaultApp) app.setAsDefaultProtocolClient(PROTOCOL, process.execPath, [path.resolve(process.argv[1] || '')]);
     else app.setAsDefaultProtocolClient(PROTOCOL);
 
@@ -101,7 +106,7 @@ if (!gotTheLock) {
   });
 }
 
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 ipcMain.on('storage:getItem', getItemSync);
 ipcMain.on('storage:setItem', setItemSync);
@@ -127,7 +132,7 @@ function registerIpc() {
     const colors = custom && HEX.test(custom.color) && HEX.test(custom.symbolColor) ? { ...base, color: custom.color, symbolColor: custom.symbolColor } : base;
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win && !win.isDestroyed()) {
-      if (typeof win.setTitleBarOverlay === 'function') win.setTitleBarOverlay(colors);
+      recolorChrome(win, colors);
       win.setBackgroundColor(colors.color);
     }
     return true;
@@ -154,8 +159,12 @@ function registerIpc() {
   ipcMain.handle('ws:get', () => null);
 
   // the engine ships next to the app when packaged, and in vendor/ while developing
+  const engineFile = tectonicName(process.platform);
+  const enginePath = app.isPackaged ? path.join(process.resourcesPath, 'tectonic', engineFile) : path.join(__dirname, 'vendor', 'tectonic', engineFile);
+  // a copy that lost its "executable" flag on the way (a zip, a download) is fixed here; harmless where it does not apply
+  if (process.platform !== 'win32') { try { fs.chmodSync(enginePath, 0o755); } catch { /* read-only or missing: the engine check will say so */ } }
   registerTexIpc({
     ipcMain, dialog, shell, BrowserWindow, app, spaces,
-    enginePath: app.isPackaged ? path.join(process.resourcesPath, 'tectonic', 'tectonic.exe') : path.join(__dirname, 'vendor', 'tectonic', 'tectonic.exe')
+    enginePath
   });
 }

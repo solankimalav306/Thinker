@@ -14,6 +14,9 @@
   "files": [
     "thinkertex-main.js",
     "thinkertex-preload.js",
+    "platform-paths.js",
+    "app-menu.js",
+    "window-chrome.js",
     "thinkertex-import.js",
     "app-storage.js",
     "secrets.js",
@@ -73,12 +76,6 @@
     "renderer/js/tex-equation.js",
     "renderer/js/tex-tools.js"
   ],
-  "extraResources": [
-    {
-      "from": "vendor/tectonic/tectonic.exe",
-      "to": "tectonic/tectonic.exe"
-    }
-  ],
   "protocols": [
     {
       "name": "ThinkerTex",
@@ -96,7 +93,13 @@
         ]
       }
     ],
-    "icon": "build/thinkertex.ico"
+    "icon": "build/thinkertex.ico",
+    "extraResources": [
+      {
+        "from": "vendor/tectonic/tectonic.exe",
+        "to": "tectonic/tectonic.exe"
+      }
+    ]
   },
   "nsis": {
     "oneClick": false,
@@ -104,5 +107,28 @@
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "ThinkerTex"
+  },
+  "mac": {
+    "category": "public.app-category.education",
+    "target": [
+      {
+        "target": "dmg"
+      }
+    ],
+    "icon": "build/thinkertex.icns",
+    "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+    "hardenedRuntime": true,
+    "gatekeeperAssess": false,
+    "entitlements": "build/entitlements.mac.plist",
+    "entitlementsInherit": "build/entitlements.mac.plist",
+    "extraResources": [
+      {
+        "from": "vendor/tectonic/tectonic",
+        "to": "tectonic/tectonic"
+      }
+    ]
+  },
+  "dmg": {
+    "title": "${productName} ${version}"
   }
 }

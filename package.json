@@ -16,6 +16,8 @@
     "build:tex:dir": "electron-builder --win --dir --config electron-builder.thinkertex.json",
     "build": "electron-builder --win",
     "build:dir": "electron-builder --win --dir",
+    "build:mac": "electron-builder --mac",
+    "build:tex:mac": "electron-builder --mac --config electron-builder.thinkertex.json",
     "release": "powershell -ExecutionPolicy Bypass -File build.ps1",
     "release:patch": "powershell -ExecutionPolicy Bypass -File build.ps1 -BumpVersion patch",
     "release:minor": "powershell -ExecutionPolicy Bypass -File build.ps1 -BumpVersion minor",
@@ -43,6 +45,9 @@
     "files": [
       "main.js",
       "preload.js",
+      "platform-paths.js",
+      "app-menu.js",
+      "window-chrome.js",
       "app-storage.js",
       "secrets.js",
       "pdf-annotations.js",
@@ -88,6 +93,23 @@
         }
       ],
       "icon": "build/icon.ico"
+    },
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg"
+        }
+      ],
+      "icon": "build/icon.icns",
+      "artifactName": "${productName}-${version}-mac-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "gatekeeperAssess": false,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist"
+    },
+    "dmg": {
+      "title": "${productName} ${version}"
     },
     "nsis": {
       "oneClick": false,

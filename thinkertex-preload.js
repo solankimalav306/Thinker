@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  platform: process.platform,
   // ThinkerTex (every call answers { ok, value } or { ok: false, error })
   tex: {
     templates: () => ipcRenderer.invoke('tex:templates'),

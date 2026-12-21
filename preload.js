@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  platform: process.platform,
   openPDF: () => ipcRenderer.invoke('dialog:openPDF'),
   pickPdfs: () => ipcRenderer.invoke('dialog:pickPdfs'),
   pickPdfFolder: () => ipcRenderer.invoke('dialog:pickPdfFolder'),

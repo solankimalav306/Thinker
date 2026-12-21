@@ -7,7 +7,7 @@ liteparse_modules = collect_submodules('liteparse')
 liteparse_libs = collect_dynamic_libs('liteparse')       # pdfium.dll sits next to the compiled module and is loaded by path
 
 a = Analysis(
-    ['agent-handler\\main.py'],
+    ['agent-handler/main.py'],
     pathex=['agent-handler'],
     binaries=liteparse_libs,
     datas=[],

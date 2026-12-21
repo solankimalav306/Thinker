@@ -2,6 +2,9 @@ const { app, BrowserWindow, ipcMain, dialog, Menu, shell, protocol, session } = 
 const artifactProtocol = require('./artifact-protocol');
 artifactProtocol.registerScheme(protocol);
 const path = require('path');
+const { backendCandidates, venvPython: venvPythonPath, fileUrlToPath } = require('./platform-paths');
+const { installAppMenu } = require('./app-menu');
+const { chromeOptions, recolorChrome } = require('./window-chrome');
 const { pathToFileURL } = require('url');
 const fs = require('fs');
 const fsPromises = require('fs/promises');
@@ -75,13 +78,11 @@ function startBackend() {
   };
   // Production: the backend is a folder (backend.exe and its files) next to the app. The old single backend.exe
   // is still found if one is lying around.
-  const possiblePaths = [
-    path.join(process.resourcesPath, 'backend', 'backend.exe'),
-    path.join(app.getAppPath(), 'backend-bundle', 'backend.exe'),
-    path.join(path.dirname(app.getPath('exe')), 'backend.exe'),
-    path.join(process.resourcesPath, 'backend.exe'),
-    path.join(app.getAppPath(), '..', 'backend.exe')
-  ];
+  const possiblePaths = backendCandidates(process.platform, {
+    resourcesPath: process.resourcesPath,
+    appPath: app.getAppPath(),
+    exeDir: path.dirname(app.getPath('exe'))
+  });
   let exePath = null;
   for (const p of possiblePaths) {
     if (fs.existsSync(p)) {
@@ -91,13 +92,15 @@ function startBackend() {
   }
 
   if (exePath) {
-    console.log('[backend] Launching backend.exe on port:', BACKEND_PORT, exePath);
+    console.log('[backend] Launching the packaged backend on port:', BACKEND_PORT, exePath);
+    // a copy that lost its "executable" flag on the way (a zip, a download) is fixed here; harmless where it does not apply
+    if (process.platform !== 'win32') { try { fs.chmodSync(exePath, 0o755); } catch { /* read-only: spawn will say so */ } }
     backendProcess = spawn(exePath, [String(BACKEND_PORT)], { detached: false, env: backendEnv });
   } else {
     // Dev fallback: use the venv uvicorn
-    console.log('[backend] backend.exe not found – falling back to venv uvicorn on port:', BACKEND_PORT);
-    const venvPython = path.join(__dirname, 'venv', 'Scripts', 'python.exe');
-    const pythonBin = fs.existsSync(venvPython) ? venvPython : 'python';
+    console.log('[backend] packaged backend not found – falling back to venv uvicorn on port:', BACKEND_PORT);
+    const venvPython = venvPythonPath(process.platform, __dirname);
+    const pythonBin = fs.existsSync(venvPython) ? venvPython : (process.platform === 'win32' ? 'python' : 'python3');
     backendProcess = spawn(
       pythonBin,
       ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
@@ -129,14 +132,7 @@ async function waitForBackend(timeoutMs = 60_000) {
 }
 
 function toLocalPath(filePath) {
-  if (!filePath) return filePath;
-  if (filePath.startsWith('file:///')) {
-    return decodeURIComponent(filePath.replace('file:///', '').replace(/\//g, '\\'));
-  }
-  if (filePath.startsWith('file://')) {
-    return decodeURIComponent(filePath.replace('file://', ''));
-  }
-  return filePath;
+  return fileUrlToPath(filePath, process.platform);
 }
 
 function parseColor(input) {
@@ -312,8 +308,7 @@ function createMainWindow(filePath = null) {
     minHeight: 620,
     icon: path.join(__dirname, 'renderer/assets/brand/app-icon-256.png'),
     backgroundColor: TITLEBAR_THEMES[theme].color,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: TITLEBAR_THEMES[theme],
+    ...chromeOptions(TITLEBAR_THEMES[theme]),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -562,7 +557,7 @@ function registerIpcHandlers() {
   ipcMain.handle('theme:set', (event, theme) => {
     const colors = TITLEBAR_THEMES[theme === 'light' ? 'light' : 'dark'];
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') win.setTitleBarOverlay(colors);
+    recolorChrome(win, colors);
     return true;
   });
 
@@ -597,7 +592,10 @@ function registerIpcHandlers() {
   // ThinkerTex is its own app now. This only asks Windows to open it through its thinkertex:// link.
   ipcMain.handle('app:openThinkerTex', async () => {
     try {
-      const registered = ['HKCU', 'HKLM'].some((hive) => spawnSync('reg', ['query', `${hive}\\Software\\Classes\\thinkertex`], { windowsHide: true }).status === 0);
+      // Windows keeps its link handlers in the registry; macOS and Linux can be asked directly
+      const registered = process.platform === 'win32'
+        ? ['HKCU', 'HKLM'].some((hive) => spawnSync('reg', ['query', `${hive}\\Software\\Classes\\thinkertex`], { windowsHide: true }).status === 0)
+        : Boolean(app.getApplicationNameForProtocol('thinkertex://'));
       if (!registered) return { ok: false, notInstalled: true };
       await shell.openExternal('thinkertex://open');
       return { ok: true };
@@ -1016,6 +1014,25 @@ if (!gotTheLock) {
     }
   });
 
+  // macOS hands a double-clicked PDF to the app as an 'open-file' event instead of on the command line, and may do so
+  // before the app is ready. Clicking the Dock icon with no window open should bring a window back.
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    if (!String(filePath).toLowerCase().endsWith('.pdf')) return;
+    if (!app.isReady()) { startupPdfPath = filePath; return; }
+    const win = BrowserWindow.getFocusedWindow() || Array.from(windows)[0];
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+      win.webContents.send('open-pdf', filePath);
+    } else {
+      createMainWindow(filePath);
+    }
+  });
+  app.on('activate', () => {
+    if (app.isReady() && windows.size === 0) createMainWindow(null);
+  });
+
   // ── App startup flow ─────────────────────────────────────────────────────────
   app.whenReady().then(async () => {
     artifactProtocol.handleScheme(protocol, __dirname);
@@ -1026,10 +1043,8 @@ if (!gotTheLock) {
       const allowed = /^(thinker-artifact:|data:|blob:|about:)/.test(details.url) || details.url.startsWith('devtools:');
       callback({ cancel: url.startsWith('thinker-artifact:') && !allowed });
     });
-    // Hide application menu in production to prevent keyboard shortcut DevTools access
-    if (app.isPackaged) {
-      Menu.setApplicationMenu(null);
-    }
+    // No menu in production on Windows/Linux (it would be a way into DevTools); a small standard one on macOS
+    installAppMenu({ Menu, isPackaged: app.isPackaged });
 
     // Open the database first: everything else (splash theme, profiles, IPC handlers) reads from it.
     store = createStore(openDatabase(app.getPath('userData')));
@@ -1063,14 +1078,22 @@ if (!gotTheLock) {
   });
 }
 
-app.on('window-all-closed', () => {
-  // Kill the backend process when the app closes
+function stopBackend() {
   if (backendProcess) {
     try { backendProcess.kill(); } catch { /* ignore */ }
     backendProcess = null;
   }
-  if (process.platform !== 'darwin') app.quit();
+}
+
+// Windows and Linux: closing the last window ends the app. A Mac app stays alive without windows (the Dock icon brings
+// one back), so the backend keeps running there and is stopped when the app really quits.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    stopBackend();
+    app.quit();
+  }
 });
+app.on('before-quit', stopBackend);
 
 // 🖼️ Trigger snipping tool from renderer
 ipcMain.on('open-snipping-tool', (event) => {

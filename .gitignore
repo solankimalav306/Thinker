@@ -22,6 +22,9 @@ plan.md
 # Distribution
 build/*
 !build/icon.ico
+!build/icon.icns
+!build/thinkertex.icns
+!build/entitlements.mac.plist
 dist/
 backend.exe
 backend-bundle/
