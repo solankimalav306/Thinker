@@ -455,3 +455,97 @@ body {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   box-shadow: none;
 }
+
+/* ---------- Appearance: theme cards and accent colours ---------- */
+.tt-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-self: stretch;
+}
+
+.tt-theme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.tt-theme-card:hover {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.tt-theme-card.active {
+  border-color: var(--text-2);
+  font-weight: 650;
+}
+
+.tt-theme-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 68px;
+  padding: 6px 8px;
+  overflow: hidden;
+  border: 1px solid;
+  border-radius: var(--radius-sm);
+}
+
+.tt-theme-bar {
+  height: 8px;
+  margin: -2px -4px 1px;
+  border-radius: 3px;
+}
+
+.tt-theme-sample i {
+  display: block;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.tt-theme-name {
+  padding: 0 2px;
+}
+
+.tt-accents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.tt-accent-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--surface-2, var(--surface));
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+.tt-accent-dot.active {
+  border-color: var(--text);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-2);
+}
+
+.tt-accent-custom {
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}

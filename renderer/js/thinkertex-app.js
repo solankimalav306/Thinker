@@ -1,8 +1,9 @@
 // ThinkerTex as its own app: a tab for each open project (plus the project list), settings, and a light/dark switch.
 // Every project tab is a complete studio of its own, so several projects can be open and compiling at once.
 import { createTexStudio } from "./tex-studio.js";
-import { applyTheme } from "./theme.js";
-import { getTheme, setTheme, getApiProfiles, upsertApiProfile, getActiveApiProfileId, setActiveApiProfileId, DEFAULT_CHAT_MODEL } from "./state.js";
+import { ACCENT_PRESETS } from "./theme.js";
+import { THEMES, applyAppearance, resolveTheme, counterpart, previewOf, isHex } from "./tt-themes.js";
+import { getTheme, getApiProfiles, upsertApiProfile, getActiveApiProfileId, setActiveApiProfileId, DEFAULT_CHAT_MODEL } from "./state.js";
 import { getPrefs, setPref, resetPrefs, getSavedTabs, saveTabs } from "./tt-prefs.js";
 
 const api = window.electronAPI;
@@ -172,16 +173,72 @@ function checkRow(label, checked, onChange, hint) {
 
 function sectionGeneral() {
   const box = el("div", "tt-section");
-  const theme = el("select");
-  theme.append(new Option("Dark", "dark"), new Option("Light", "light"));
-  theme.value = getTheme() === "light" ? "light" : "dark";
-  theme.addEventListener("change", () => { setTheme(theme.value); applyTheme(); });
-  box.append(field("Appearance", theme));
   box.append(checkRow("Reopen my projects when ThinkerTex starts", getPrefs().restoreTabs, (v) => setPref("restoreTabs", v), "Each project that is open comes back in its own tab."));
   const reset = el("button", "btn", "Reset all preferences");
   reset.type = "button";
   reset.addEventListener("click", () => { resetPrefs(); setStatus("Preferences reset."); openSettings("general"); });
   box.append(reset);
+  return box;
+}
+
+function sectionAppearance() {
+  const box = el("div", "tt-section");
+  const prefs = getPrefs();
+  const current = resolveTheme(prefs.theme, getTheme());
+  box.append(el("p", "tt-note", "A colour theme restyles the whole app and the code editor. The light/dark button next to the gear switches to the matching theme."));
+
+  const grid = el("div", "tt-theme-grid");
+  grid.setAttribute("role", "radiogroup");
+  grid.setAttribute("aria-label", "Colour theme");
+  for (const theme of THEMES) {
+    const p = previewOf(theme);
+    const card = el("button", "tt-theme-card" + (theme.id === current.id ? " active" : ""));
+    card.type = "button";
+    card.setAttribute("role", "radio");
+    card.setAttribute("aria-checked", String(theme.id === current.id));
+    const sample = el("span", "tt-theme-sample");
+    sample.style.background = p.bg;
+    sample.style.borderColor = p.surface;
+    const bar = el("span", "tt-theme-bar");
+    bar.style.background = p.surface;
+    sample.append(bar);
+    for (const [color, width] of [[p.kw, "58%"], [p.str, "42%"], [p.num, "68%"], [p.text, "34%"]]) {
+      const line = el("i");
+      line.style.background = color;
+      line.style.width = width;
+      sample.append(line);
+    }
+    card.append(sample, el("span", "tt-theme-name", theme.name));
+    card.addEventListener("click", () => { setPref("theme", theme.id); show("appearance"); });
+    grid.append(card);
+  }
+  box.append(grid);
+
+  const accent = el("div", "tt-field");
+  accent.append(el("span", "tt-field-label", "Accent colour"));
+  const row = el("div", "tt-accents");
+  const dot = (label, color, active, onClick) => {
+    const b = el("button", "tt-accent-dot" + (active ? " active" : ""));
+    b.type = "button";
+    b.title = label;
+    b.setAttribute("aria-label", label);
+    b.setAttribute("aria-pressed", String(active));
+    if (color) b.style.background = color;
+    else b.append(el("i", "fa-solid fa-rotate-left"));
+    b.addEventListener("click", onClick);
+    return b;
+  };
+  row.append(dot("The theme's own accent", null, !prefs.accent, () => { setPref("accent", null); show("appearance"); }));
+  for (const preset of ACCENT_PRESETS) row.append(dot(preset.name, preset.value, prefs.accent === preset.value.toLowerCase(), () => { setPref("accent", preset.value); show("appearance"); }));
+  const custom = el("input", "tt-accent-custom");
+  custom.type = "color";
+  custom.title = "Pick any colour";
+  custom.setAttribute("aria-label", "Pick any accent colour");
+  custom.value = isHex(prefs.accent) ? prefs.accent : (current.ui?.accent || "#ffd23f");
+  custom.addEventListener("input", () => setPref("accent", custom.value));
+  row.append(custom);
+  accent.append(row, el("small", "", "Used for the main buttons, the cursor and the selection."));
+  box.append(accent);
   return box;
 }
 
@@ -296,6 +353,7 @@ function sectionAbout() {
 
 const SECTIONS = [
   { id: "general", label: "General", icon: "fa-sliders", build: sectionGeneral },
+  { id: "appearance", label: "Appearance", icon: "fa-palette", build: sectionAppearance },
   { id: "editor", label: "Editor", icon: "fa-code", build: sectionEditor },
   { id: "engine", label: "LaTeX engine", icon: "fa-gears", build: sectionEngine },
   { id: "ai", label: "AI model", icon: "fa-wand-magic-sparkles", build: sectionAi },
@@ -304,6 +362,7 @@ const SECTIONS = [
 ];
 
 let settingsOpen = null;
+let show = () => {};
 function openSettings(section = "general") {
   settingsOpen?.close();
   const backdrop = el("div", "tt-dialog-backdrop");
@@ -314,7 +373,7 @@ function openSettings(section = "general") {
   const nav = el("nav", "tt-settings-nav");
   const body = el("div", "tt-settings-body");
   const title = el("h2", "");
-  const show = (id) => {
+  show = (id) => {
     const found = SECTIONS.find((s) => s.id === id) || SECTIONS[0];
     title.textContent = found.label;
     body.textContent = "";
@@ -349,9 +408,11 @@ function openSettings(section = "general") {
 }
 
 // ================================================================================ start
-applyTheme();
+const appearance = () => applyAppearance({ theme: getPrefs().theme, accent: getPrefs().accent, legacyMode: getTheme() });
+appearance();
+window.addEventListener("tt-prefs", (e) => { if (["theme", "accent", "*"].includes(e.detail?.key)) appearance(); });
 document.getElementById("tt-settings").addEventListener("click", () => openSettings("general"));
-document.getElementById("tt-theme").addEventListener("click", () => { setTheme(getTheme() === "dark" ? "light" : "dark"); applyTheme(); });
+document.getElementById("tt-theme").addEventListener("click", () => setPref("theme", counterpart(resolveTheme(getPrefs().theme, getTheme())).id));
 window.addEventListener("tt-open-settings", (e) => openSettings(e.detail?.section || "ai"));
 document.addEventListener("visibilitychange", () => { if (document.hidden) for (const t of tabs) t.studio.flush?.(); });
 window.addEventListener("beforeunload", () => { for (const t of tabs) t.studio.flush?.(); });

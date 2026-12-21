@@ -6,7 +6,9 @@ const path = require('path');
 // A separate data folder, so the two apps never fight over the same files. This must come before anything reads it.
 app.setName('ThinkerTex');
 const appData = app.getPath('appData');
-app.setPath('userData', path.join(appData, 'ThinkerTex'));
+// THINKERTEX_USER_DATA lets a test copy run with its own data (and alongside the real app); normal use never sets it.
+const dataOverride = process.env.THINKERTEX_USER_DATA;
+app.setPath('userData', dataOverride && path.isAbsolute(dataOverride) ? dataOverride : path.join(appData, 'ThinkerTex'));
 const sessionDataPath = path.join(app.getPath('userData'), 'session-data');
 app.setPath('sessionData', sessionDataPath);
 app.commandLine.appendSwitch('disk-cache-dir', path.join(sessionDataPath, 'disk-cache'));
@@ -118,10 +120,16 @@ function registerIpc() {
     await shell.openExternal(String(url));
     return true;
   });
-  ipcMain.handle('theme:set', (event, theme) => {
-    const colors = TITLEBAR_THEMES[theme === 'light' ? 'light' : 'dark'];
+  const HEX = /^#[0-9a-f]{6}$/i;
+  ipcMain.handle('theme:set', (event, theme, custom) => {
+    const base = TITLEBAR_THEMES[theme === 'light' ? 'light' : 'dark'];
+    // a custom colour theme brings its own title bar colours; anything that is not a plain #rrggbb is ignored
+    const colors = custom && HEX.test(custom.color) && HEX.test(custom.symbolColor) ? { ...base, color: custom.color, symbolColor: custom.symbolColor } : base;
     const win = BrowserWindow.fromWebContents(event.sender);
-    if (win && !win.isDestroyed() && typeof win.setTitleBarOverlay === 'function') win.setTitleBarOverlay(colors);
+    if (win && !win.isDestroyed()) {
+      if (typeof win.setTitleBarOverlay === 'function') win.setTitleBarOverlay(colors);
+      win.setBackgroundColor(colors.color);
+    }
     return true;
   });
 

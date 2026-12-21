@@ -61,6 +61,7 @@
       "!renderer/css/tex.css",
       "!renderer/js/thinkertex-app.js",
       "!renderer/js/tt-prefs.js",
+      "!renderer/js/tt-themes.js",
       "!renderer/assets/thinkertex-atom.png",
       "!renderer/assets/brand/thinkertex-icon-*.png",
       "!renderer/js/tex-*.js",

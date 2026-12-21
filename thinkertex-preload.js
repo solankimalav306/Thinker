@@ -49,7 +49,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   openDocumentLink: (url) => ipcRenderer.invoke('shell:openDocumentLink', url),
   getPathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
-  setTitleBarTheme: (theme) => ipcRenderer.invoke('theme:set', theme),
+  setTitleBarTheme: (theme, colors) => ipcRenderer.invoke('theme:set', theme, colors),
   getVersion: () => ipcRenderer.invoke('app:getVersion'),
 
   // Settings registry

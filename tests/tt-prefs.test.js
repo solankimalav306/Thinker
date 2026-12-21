@@ -14,7 +14,7 @@ function fakeBrowser() {
 test('defaults, saving, clamping and the change event', async () => {
   const { events } = fakeBrowser();
   const { getPrefs, setPref } = await import('../renderer/js/tt-prefs.js');
-  assert.deepEqual({ ...getPrefs(), view: undefined }, { fontSize: 14, wrap: true, autoCompile: true, restoreTabs: true, view: undefined });
+  assert.deepEqual({ ...getPrefs(), view: undefined }, { fontSize: 14, wrap: true, autoCompile: true, restoreTabs: true, theme: null, accent: null, view: undefined });
   setPref('fontSize', 18);
   assert.equal(getPrefs().fontSize, 18);
   assert.equal(setPref('fontSize', 99).fontSize, 22);

@@ -67,7 +67,8 @@
     "renderer/assets/thinkertex-atom.png",
     "tex-zip.js",
     "tex-overleaf.js",
-    "renderer/js/tt-prefs.js"
+    "renderer/js/tt-prefs.js",
+    "renderer/js/tt-themes.js"
   ],
   "extraResources": [
     {

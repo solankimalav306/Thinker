@@ -37,12 +37,12 @@ function completionSource(context) {
 
 // ---- how it looks: colours come from the app's own theme variables so light and dark just work ----
 const highlight = HighlightStyle.define([
-  { tag: t.comment, color: 'var(--text-3)', fontStyle: 'italic' },
-  { tag: [t.keyword, t.tagName], color: 'var(--primary)', fontWeight: '600' },
-  { tag: [t.atom, t.number, t.bool], color: '#d97706' },
-  { tag: [t.string, t.attributeValue], color: '#16a34a' },
-  { tag: [t.bracket, t.paren, t.brace], color: 'var(--text-2)' },
-  { tag: [t.meta, t.operator], color: '#0ea5e9' },
+  { tag: t.comment, color: 'var(--syn-comment, var(--text-3))', fontStyle: 'italic' },
+  { tag: [t.keyword, t.tagName], color: 'var(--syn-keyword, var(--primary))', fontWeight: '600' },
+  { tag: [t.atom, t.number, t.bool], color: 'var(--syn-number, #d97706)' },
+  { tag: [t.string, t.attributeValue], color: 'var(--syn-string, #16a34a)' },
+  { tag: [t.bracket, t.paren, t.brace], color: 'var(--syn-bracket, var(--text-2))' },
+  { tag: [t.meta, t.operator], color: 'var(--syn-meta, #0ea5e9)' },
   { tag: t.variableName, color: 'var(--text)' },
   { tag: t.invalid, color: 'var(--danger, #dc2626)' }
 ]);

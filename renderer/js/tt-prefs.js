@@ -7,6 +7,8 @@ export const PREF_DEFAULTS = Object.freeze({
   wrap: true,
   autoCompile: true,
   restoreTabs: true,
+  theme: null, // a theme id (see tt-themes.js); null until the person picks one
+  accent: null, // a #rrggbb accent colour over the theme, or null for the theme's own
   view: {} // { files, ask, preview } as last left by the person
 });
 
@@ -22,6 +24,8 @@ function read() {
 function clean(key, value) {
   if (key === "fontSize") { const n = Math.round(Number(value)); return Number.isFinite(n) ? Math.min(22, Math.max(10, n)) : PREF_DEFAULTS.fontSize; }
   if (key === "wrap" || key === "autoCompile" || key === "restoreTabs") return Boolean(value);
+  if (key === "theme") return typeof value === "string" && /^[a-z0-9-]{1,40}$/.test(value) ? value : null;
+  if (key === "accent") return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
   if (key === "view") return value && typeof value === "object" ? { files: value.files, ask: value.ask, preview: value.preview } : {};
   return value;
 }
