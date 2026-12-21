@@ -42,4 +42,4 @@ evals/results/space-eval-partial.json
 evals/last-space-run.log
 
 # second app (ThinkerTex) build output
-dist-thinkertex/
+dist-thinkertex*/
