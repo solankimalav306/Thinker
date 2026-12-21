@@ -142,7 +142,7 @@ body {
   }
 }
 
-/* ---------- Tabs: the project list, then one tab per open project ---------- */
+/* ---------- Tabs live in the title bar: logo | tabs | (space) | settings and theme at the far right ---------- */
 .tt-workspace {
   display: flex;
   flex-direction: column;
@@ -151,14 +151,19 @@ body {
 
 .tt-tabs {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: flex-end;
+  align-self: flex-end;
   gap: 2px;
-  padding: 6px var(--space-3) 0;
+  min-width: 0;
   overflow-x: auto;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2, var(--surface));
   scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+
+.tt-grow {
+  flex: 1;
+  min-width: var(--space-3);
 }
 
 .tt-tab {
@@ -181,7 +186,6 @@ body {
   margin-bottom: -1px;
   border-color: var(--border);
   background: var(--surface);
-  box-shadow: inset 0 2px 0 var(--primary);
   color: var(--text);
 }
 
@@ -191,7 +195,7 @@ body {
   align-items: center;
   gap: 8px;
   min-width: 0;
-  padding: 8px 4px 8px 12px;
+  padding: 7px 4px 7px 12px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -233,7 +237,7 @@ body {
 
 .tt-tab-new {
   align-self: center;
-  margin: 0 0 4px 4px;
+  margin: 0 0 3px 4px;
 }
 
 .tt-pane {
@@ -417,4 +421,37 @@ body {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 110px;
+}
+
+/* a slimmer studio bar: no project name (the tab has it), tighter controls */
+.tex-bar {
+  flex-wrap: nowrap;
+  gap: var(--space-3);
+  padding: 5px var(--space-3);
+}
+
+.tex-bar .btn {
+  min-height: 30px;
+}
+
+.tex-seg {
+  padding: 3px 10px;
+}
+
+.tex-bar-group {
+  flex: none;
+}
+
+.tex-problems-head {
+  min-height: 30px;
+}
+
+.ta-welcome h3 {
+  margin-bottom: var(--space-1);
+}
+
+/* no yellow accent lines: the active Problems / Log tab is marked by weight and a quiet fill instead */
+.tex-tab.active {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  box-shadow: none;
 }

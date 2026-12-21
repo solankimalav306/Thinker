@@ -85,7 +85,7 @@ export function createTexAgent(root, deps) {
     messages.textContent = "";
     const box = el("div", "ta-welcome");
     box.append(el("h3", "", "What shall we write?"),
-      el("p", "", "I can write sections, tables and equations, rewrite what you select, and fix compile errors. I try my changes on a copy first, so you only see ones that compile. Nothing changes in your files until you press Apply."));
+      el("p", "", "Ask for a section, a table or a fix. I try each change on a copy first, and nothing touches your files until you press Apply."));
     // with no model yet, the way forward is right here instead of a dead end
     connect = el("div", "ta-connect");
     connect.append(el("p", "", "Ask AI needs a model first. A Gemini key takes a minute."),

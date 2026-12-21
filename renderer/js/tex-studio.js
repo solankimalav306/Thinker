@@ -380,8 +380,8 @@ export function createTexStudio(deps) {
     const left = el("div", "tex-bar-group");
     if (!tabbed) left.append(btn("Projects", "btn tex-back", "fa-chevron-left", () => showHome(), "Back to your projects"));
     dom.title = el("span", "tex-title", state.project.name);
-    left.append(dom.title);
-    if (state.spaces.length) {
+    if (!tabbed) left.append(dom.title); // in tabs, the tab already says which project this is
+    if (state.spaces.length && !tabbed) {
       const chip = el("span", "tex-chip", state.spaces.map((s) => s.name).join(", "));
       chip.title = "Linked Thinkspaces";
       left.append(chip);
@@ -414,7 +414,7 @@ export function createTexStudio(deps) {
     autoLabel.title = "Compile a moment after you stop typing";
     dom.exportBtn = btn("", "btn icon-btn", "fa-download", exportPdf, "Download the PDF");
     right.append(dom.status, autoLabel, dom.compileBtn, dom.exportBtn);
-    bar.append(left, mid, right);
+    if (tabbed) bar.append(mid, right); else bar.append(left, mid, right);
 
     dom.studioBanner = el("div", "tex-banner-slot");
 
@@ -477,6 +477,7 @@ export function createTexStudio(deps) {
     dom.logView.hidden = true;
     problems.append(probHead, dom.problemList, dom.logView);
     dom.problemsEl = problems;
+    problems.classList.add("collapsed"); // out of the way until there is something to show
 
     studio.append(bar, dom.studioBanner, body, problems);
     container.append(studio);
@@ -887,6 +888,7 @@ export function createTexStudio(deps) {
     dom.problemTabs[0].textContent = `Problems${state.problems.length ? ` (${errors.length} error${errors.length === 1 ? "" : "s"}, ${warnings.length} warning${warnings.length === 1 ? "" : "s"})` : ""}`;
     dom.problemList.textContent = "";
     dom.fixBtn.hidden = errors.length === 0;
+    if (state.problems.length) dom.problemsEl?.classList.remove("collapsed");
     if (!state.problems.length) {
       dom.problemList.append(el("li", "tex-problem-empty", state.lastOk === null ? "Compile to see problems here." : "No problems. Nice."));
     }
@@ -912,6 +914,7 @@ export function createTexStudio(deps) {
   }
 
   function showProblemsTab(which) {
+    dom.problemsEl?.classList.remove("collapsed");
     dom.problemTabs[0].classList.toggle("active", which === "problems");
     dom.problemTabs[1].classList.toggle("active", which === "log");
     dom.problemList.hidden = which !== "problems";
